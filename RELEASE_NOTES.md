@@ -1,11 +1,9 @@
-NicoFlix Android / Android TV 0.13.0
+NicoFlix Android / Android TV 0.13.1
 
-- Nuova sezione Dirette dopo Serie TV, con canali personali e cartelle dei giorni fornite dal palinsesto.
-- Italiano compare per primo dentro ogni giorno.
-- Canali rapidi visibili solo agli utenti autenticati, con aggiunta, modifica, ordine e rimozione da Gestisci.
-- Liste private per account, cifrate e salvate sul singolo dispositivo; nessuna sincronizzazione tra dispositivi.
-- Accesso e creazione account NicoFlix con verifica email e recupero password.
-- Su Android TV, giorni, lingue e programmi diventano card come nella Home, navigabili con il telecomando.
-- Le sorgenti disponibili e la riproduzione esistente rimangono in uso.
+- Chat Together: filtra gli eventi duplicati per identificativo, così messaggi e reazioni non compaiono due volte al mittente.
+- Due messaggi inviati intenzionalmente con lo stesso testo restano distinti.
+- All’uscita e all’ingresso in una nuova stanza si azzerano chat, notifiche e identificativi della stanza precedente.
+- La riconnessione alla stessa stanza conserva la chat.
+- L’ultima uscita esplicita chiude la stanza con il comportamento server già attivo, senza aggiornamenti del VPS.
 
-Richiede Android 8 o successivo. Mantiene firma ufficiale, impostazioni e chiave del dispositivo negli aggiornamenti.
+Mantiene Dirette, canali personali e le funzionalità della 0.13.0. Richiede Android 8 o successivo. Firma ufficiale invariata. Verifiche Android: compilazione e suite JVM; nessuna nuova verifica runtime su dispositivo fisico dichiarata. Le stelle sotto i consigli in Home di questo aggiornamento riguardano i client Apple.

@@ -22,6 +22,7 @@ final class TogetherClient implements AutoCloseable {
     Runnable changed=()->{};
     java.util.function.Consumer<JSONObject> content=c->{};
     final ArrayList<String> chat=new ArrayList<>();
+    final LinkedHashSet<String> roomEvents=new LinkedHashSet<>();
     final HashMap<String,Long> pings=new HashMap<>();
     final Runnable heartbeat=new Runnable(){public void run(){if(!active())return;String id=UUID.randomUUID().toString();long now=SystemClock.elapsedRealtime();pings.entrySet().removeIf(x->now-x.getValue()>15000);pings.put(id,now);send(json("v",1,"op","ping","id",id,"clientMs",now));main.postDelayed(this,5000);}};
     boolean active(){return !room.isEmpty();}
@@ -36,7 +37,7 @@ final class TogetherClient implements AutoCloseable {
         http.newCall(req).enqueue(new Callback(){
             public void onFailure(Call c,IOException e){main.post(()->{if(generation==version){message="Together non disponibile. Puoi guardare individualmente.";changed.run();}});}
             public void onResponse(Call c,Response response){
-                try(Response r=response){if(!r.isSuccessful()||r.body()==null)throw new IOException();String text=r.body().string();if(text.length()>16384)throw new IOException();JSONObject data=new JSONObject(text);main.post(()->{if(generation!=version)return;room=data.optString("room");member=data.optString("member");token=data.optString("resumeToken");hasClock=false;lastContent="";connect();});}
+                try(Response r=response){if(!r.isSuccessful()||r.body()==null)throw new IOException();String text=r.body().string();if(text.length()>16384)throw new IOException();JSONObject data=new JSONObject(text);main.post(()->{if(generation!=version)return;clearRoomMessages();room=data.optString("room");member=data.optString("member");token=data.optString("resumeToken");hasClock=false;lastContent="";connect();});}
                 catch(Exception e){onFailure(c,new IOException());}
             }
         });
@@ -65,8 +66,8 @@ final class TogetherClient implements AutoCloseable {
             Long sent=pings.remove(j.optString("id"));if(sent!=null){double rtt=SystemClock.elapsedRealtime()-sent;if(rtt>=0&&rtt<3000&&rtt<=bestRtt*1.5){offset=j.optDouble("serverMs")-(sent+SystemClock.elapsedRealtime())/2.;bestRtt=Math.min(bestRtt,rtt);hasClock=true;}}
         }else if(type.equals("ack"))pending=false;
         else if(type.equals("error")){pending=false;message="Together: "+j.optString("error");}
-        else if(type.equals("notice")){String op=j.optString("op"),action=op.equals("joined")?"è entrato nella stanza":op.equals("pause")?"ha messo in pausa":op.equals("seek")?"ha spostato la riproduzione":op.equals("next")?"ha scelto il prossimo episodio":"ha ripreso la riproduzione";notification=j.optString("nickname")+" "+action;notificationUntil=SystemClock.elapsedRealtime()+4000;}
-        else if(type.equals("chat")||type.equals("reaction")){String name="Partecipante";JSONArray members=state==null?null:state.optJSONArray("members");if(members!=null)for(int i=0;i<members.length();i++)if(members.optJSONObject(i).optString("id").equals(j.optString("member")))name=members.optJSONObject(i).optString("nickname");chat.add(name+": "+j.optString("text"));notification=chat.get(chat.size()-1);notificationUntil=SystemClock.elapsedRealtime()+4000;while(chat.size()>50)chat.remove(0);}
+        else if(type.equals("notice")){if(!rememberRoomEvent(j.optString("id")))return;String op=j.optString("op"),action=op.equals("joined")?"è entrato nella stanza":op.equals("pause")?"ha messo in pausa":op.equals("seek")?"ha spostato la riproduzione":op.equals("next")?"ha scelto il prossimo episodio":"ha ripreso la riproduzione";notification=j.optString("nickname")+" "+action;notificationUntil=SystemClock.elapsedRealtime()+4000;}
+        else if(type.equals("chat")||type.equals("reaction")){if(!rememberRoomEvent(j.optString("id")))return;String name="Partecipante";JSONArray members=state==null?null:state.optJSONArray("members");if(members!=null)for(int i=0;i<members.length();i++)if(members.optJSONObject(i).optString("id").equals(j.optString("member")))name=members.optJSONObject(i).optString("nickname");chat.add(name+": "+j.optString("text"));notification=chat.get(chat.size()-1);notificationUntil=SystemClock.elapsedRealtime()+4000;while(chat.size()>50)chat.remove(0);}
         changed.run();
     }catch(JSONException ignored){}}
     void send(JSONObject j){if(socket!=null)socket.send(j.toString());}
@@ -74,6 +75,8 @@ final class TogetherClient implements AutoCloseable {
         if(!connected||state==null)return;boolean controlled=Arrays.asList("play","pause","seek","start","cancel","settings","content","next","close","kick","transfer").contains(op);if(controlled&&pending)return;if(controlled)pending=true;
         JSONObject j=fields==null?new JSONObject():fields;try{j.put("v",1).put("id",UUID.randomUUID().toString()).put("op",op).put("epoch",state.optInt("epoch")).put("revision",state.optLong("revision"));send(j);}catch(JSONException ignored){}
     }
-    void leave(){command("leave",null);generation++;room="";token="";key="";member="";state=null;lastContent="";connected=false;pending=false;main.removeCallbacks(heartbeat);if(socket!=null)socket.close(1000,"Left");socket=null;}
+    private boolean rememberRoomEvent(String id){if(id.isEmpty()||!roomEvents.add(id))return false;if(roomEvents.size()>128){Iterator<String> oldest=roomEvents.iterator();oldest.next();oldest.remove();}return true;}
+    private void clearRoomMessages(){chat.clear();notification="";notificationUntil=0;roomEvents.clear();}
+    void leave(){command("leave",null);generation++;clearRoomMessages();room="";token="";key="";member="";state=null;lastContent="";connected=false;pending=false;main.removeCallbacks(heartbeat);if(socket!=null)socket.close(1000,"Left");socket=null;}
     public void close(){leave();http.dispatcher().cancelAll();http.dispatcher().executorService().shutdown();http.connectionPool().evictAll();}
 }
