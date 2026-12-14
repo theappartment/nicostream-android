@@ -1,0 +1,6 @@
+package com.nicostream.demo;
+import org.junit.Test;import static org.junit.Assert.*;import org.json.*;
+public class LiveDirectoryLayoutTest {
+ @Test public void rootContainsOnlyFolders()throws Exception{JSONArray rows=new JSONArray().put(new JSONObject().put("title","Shared quick").put("isPlayable",true)).put(new JSONObject().put("title","Monday").put("isFolder",true)).put(new JSONObject().put("title","Event"));assertEquals("Monday",LiveDirectoryLayout.days(rows).getJSONObject(0).getString("title"));assertEquals(1,LiveDirectoryLayout.days(rows).length());}
+ @Test public void italianIsFirstAndRoutesArePreserved()throws Exception{JSONArray rows=new JSONArray().put(new JSONObject().put("title","English").put("isFolder",true)).put(new JSONObject().put("id","opaque-id").put("title","Italian").put("url","/v1/route/opaque").put("isFolder",true)).put(new JSONObject().put("title","Other"));JSONArray result=LiveDirectoryLayout.children(rows);assertEquals("Italiano",result.getJSONObject(0).getString("title"));assertEquals("/v1/route/opaque",result.getJSONObject(0).getString("url"));assertEquals("opaque-id",result.getJSONObject(0).getString("id"));assertEquals("English",result.getJSONObject(1).getString("title"));assertEquals("Italian",rows.getJSONObject(1).getString("title"));}
+}

@@ -125,7 +125,10 @@ final class StreamingCommunityCatalog {
         for(int i=0;i<all.length();i++){
             JSONObject e=all.getJSONObject(i);long id=e.getLong("id");
             String name=t.getString("name")+" · S"+s.getInt("number")+" E"+e.getInt("number")+" · "+e.getString("name");
-            out.put(decorate(entry(name,watch(origin,t.getLong("id"),id),"episode").put("scTitleId",t.getLong("id")).put("scEpisodeId",id).put("description",e.optString("plot")).put("tag",e.optInt("duration")+" MIN").put("episodeName",e.getString("name")).put("episodeNumber",e.getInt("number")).put("seasonNumber",s.getInt("number")),e,props));
+            JSONObject playable=decorate(entry(name,watch(origin,t.getLong("id"),id),"episode").put("scTitleId",t.getLong("id")).put("scEpisodeId",id).put("description",e.optString("plot")).put("tag",e.optInt("duration")+" MIN").put("episodeName",e.getString("name")).put("episodeNumber",e.getInt("number")).put("seasonNumber",s.getInt("number")),e,props);
+            playable.put("seriesTitle",t.getString("name"));
+            playable.put("introIdentity",IntroTimestamps.verifiedIdentity(t,t.getLong("id")));
+            out.put(playable);
         }
         return out;
     }

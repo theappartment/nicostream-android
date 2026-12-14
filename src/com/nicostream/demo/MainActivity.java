@@ -44,6 +44,13 @@ public class MainActivity extends Activity {
     long sourceIndexUpdated=0;
     int sourceIndexFailures=0;
     final ArrayList<Runnable> sourceIndexWaiters=new ArrayList<>();
+    final Runnable sourceIndexPoll=new Runnable(){
+        @Override public void run(){
+            if(!alive)return;
+            if(prefs!=null&&!prefs.getString("serverKey","").isEmpty())refreshSourceIndex(false,true,null);
+            main.postDelayed(this,5*60*1000);
+        }
+    };
     boolean programHomeLoading=false,programHomePendingRender=false;
     final Runnable programHomeRefresh=new Runnable(){public void run(){
         if(!alive)return;
@@ -73,6 +80,11 @@ public class MainActivity extends Activity {
     final Handler main=new Handler(Looper.getMainLooper());
     TextView status,clock,pauseButton,sourceDomainStatus;
     ExoPlayer player;
+    TogetherUI together;
+    NicoAccount account; NicoAccountUI accountUI; LiveDirectoryUI liveDirectory;
+    IntroSkipSession introSkip;
+    TextView skipSegmentButton;
+    boolean episodeCompleted;
     SeriesScreen seriesScreen;
     SearchScreen searchScreen;
     boolean unifiedSearchBusy;
@@ -110,6 +122,12 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         prefs=getSharedPreferences("nico",0);homeTrailerAudio=prefs.getBoolean("homeTrailerAudio",true);posterBadges=new PosterBadges();toonArtwork=new ToonArtwork(this);doomsday=new DoomsdayCollection(this);
+        together=new TogetherUI(this);
+        PrivateStore privateStore=new DevicePrivateStore(this);
+        account=new NicoAccount(this,privateStore,()->{if(!alive)return;if(accountUI!=null)accountUI.changed();if(liveDirectory!=null)liveDirectory.changed();});
+        accountUI=new NicoAccountUI(this);
+        liveDirectory=new LiveDirectoryUI(this,new PersonalLiveChannels(privateStore,()->account.uid()));
+        account.restore(error->{});
         updates=new AppUpdates(this,()->screen.equals("home")&&section.equals("Scopri")&&currentJob.isEmpty());
         if(getIntent().getBooleanExtra("import_engine_setup",false)){
             File setup=new File(getExternalFilesDir(null),"engine-setup.json");
@@ -121,6 +139,8 @@ public class MainActivity extends Activity {
         try{currentSeries=new JSONObject(prefs.getString("scLastTitle","{}"));}catch(Exception ignored){}
         try{if(prefs.getInt("discoverVersion",0)==1){discoverFeed=new JSONObject(prefs.getString("discoverFeed","{}"));discoverUpdated=0;}}catch(Exception ignored){}
         localCatalog();items=new JSONArray();if(prefs.getString("serverKey","").isEmpty())settings();else{refreshSourceIndex(true,null);home();}
+        Uri togetherLink=getIntent().getData();
+        if(togetherLink!=null&&"nicostream".equals(togetherLink.getScheme())&&"together".equals(togetherLink.getHost())&&"/join".equals(togetherLink.getPath())){String code=togetherLink.getQueryParameter("code");if(code!=null&&code.matches("[0-9]{6}")){prefs.edit().putBoolean("togetherEnabled",true).apply();together.invitationCode=code;together.screen();}}
         if(b==null){opening=new AppOpening(this,()->{if(heroCarousel!=null)heroCarousel.setActive(getWindow().getDecorView().hasWindowFocus());});opening.show();if(heroCarousel!=null&&opening.visible())heroCarousel.setActive(false);}
     }
     String server(){return EngineAccess.SERVER;}
@@ -155,12 +175,14 @@ public class MainActivity extends Activity {
     void space(LinearLayout l,int h){l.addView(new View(this),new LinearLayout.LayoutParams(1,dp(h)));}
     TextView button(String label,Runnable action){TextView b=text(label,16,WHITE);b.setGravity(Gravity.CENTER);b.setPadding(dp(20),dp(13),dp(20),dp(13));b.setMinHeight(dp(46));b.setBackground(focus());b.setFocusable(true);b.setClickable(true);b.setOnClickListener(v->action.run());return b;}
     void base(){
+        if(introSkip!=null){introSkip.close();introSkip=null;}
+        skipSegmentButton=null;
         liveRecovery=null;
         if(seriesScreen!=null){seriesScreen.close();seriesScreen=null;}
         if(searchScreen!=null){searchScreen.close();searchScreen=null;if(unifiedSearchBusy){unifiedSearchBusy=false;cancelJob();}}
         revealKey=KeyEvent.KEYCODE_UNKNOWN;
         if(heroCarousel!=null){heroCarousel.dispose();heroCarousel=null;}
-        savePlayback(false);playingSource=null;playingStarted=false;
+        savePlayback(false);playingSource=null;playingStarted=false;episodeCompleted=false;
         automaticEpisode=null;
         if(browser!=null){try{ServiceWorkerController.getInstance().setServiceWorkerClient(null);}catch(RuntimeException ignored){}browser.stopLoading();browser.destroy();browser=null;}
         if(webCustomCallback!=null){webCustomCallback.onCustomViewHidden();webCustomCallback=null;}webCustomView=null;
@@ -170,8 +192,11 @@ public class MainActivity extends Activity {
     }
     void addNavigation(String activeSection){
         HorizontalScrollView menu=new HorizontalScrollView(this);menu.setHorizontalScrollBarEnabled(false);nav=new LinearLayout(this);
-        for(String s:new String[]{"Cerca","Scopri","Film","Serie TV","Preferiti","Impostazioni"}){
+        for(String s:(together.enabled()?new String[]{"Cerca","Scopri","Film","Serie TV","Dirette","Preferiti","Together","Impostazioni"}:new String[]{"Cerca","Scopri","Film","Serie TV","Dirette","Preferiti","Impostazioni"})){
             TextView b=button(s.equals("Scopri")?"Home":s,()->{
+                if(section.equals("Dirette")&&liveDirectory.loading)liveDirectory.cancelLoading();
+                if(s.equals("Dirette")){liveDirectory.root();return;}
+                if(s.equals("Together")){together.screen();return;}
                 if(s.equals("Impostazioni")){settings();return;}
                 if(s.equals("Cerca")){searchCatalog();return;}
                 history.clear();titles.clear();historySections.clear();
@@ -189,6 +214,7 @@ public class MainActivity extends Activity {
                 case "Scopri": iconId=R.drawable.ic_nav_discover;break;
                 case "Film": iconId=R.drawable.ic_nav_movies;break;
                 case "Serie TV": iconId=R.drawable.ic_nav_series;break;
+                case "Dirette": iconId=R.drawable.ic_nav_live;break;
                 case "Preferiti": iconId=R.drawable.ic_nav_favorites;break;
                 default: iconId=R.drawable.ic_nav_settings;
             }
@@ -204,6 +230,7 @@ public class MainActivity extends Activity {
         root.setPadding(dp(26),dp(8),dp(26),dp(12));
         addNavigation(section);
         ScrollView scroll=new CenteredScrollView(this);body=col();scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        if(section.equals("Dirette")){liveDirectory.render(body);return;}
         if(section.equals("Scopri")){
             discoverBody=body;discoverScroll=scroll;renderDiscover();loadDiscover(false);refreshSourceIndex(false,null);loadProgramHome(false);if(updates!=null)updates.maybeCheck();scroll.post(()->scroll.scrollTo(0,discoverScrollY));
             root.post(()->{if(root.findFocus()==null)nav.getChildAt(1).requestFocus();});return;
@@ -219,7 +246,7 @@ public class MainActivity extends Activity {
         heading.addView(title(section.equals("Preferiti")?"La tua selezione":server().isEmpty()?"Da esplorare":catalogTitle,21),new LinearLayout.LayoutParams(0,-2,1));
         if(!history.isEmpty())heading.addView(button("‹ Indietro",this::previous));
         body.addView(heading);
-        if(items.length()>0&&items.optJSONObject(0)!=null&&items.optJSONObject(0).optString("addonId").equals("plugin.video.nikod.programfeed"))body.addView(button("Impostazioni Program Feed",()->{try{action(new JSONObject().put("url","plugin://plugin.video.nikod.programfeed/?android_settings=1").put("title","Program Feed"));}catch(Exception ignored){}}));
+
         boolean nativeCatalog=!section.equals("Cerca")&&!section.equals("Preferiti")&&items.length()>0&&items.optJSONObject(0)!=null&&!items.optJSONObject(0).optString("scAction").isEmpty();
         boolean toonDirectory=!section.equals("Cerca")&&!section.equals("Preferiti")&&items.length()>0&&items.optJSONObject(0)!=null&&items.optJSONObject(0).optString("addonId").equals("plugin.video.nikod.toonitalia");
         boolean episodes=(nativeCatalog&&items.optJSONObject(0).optString("scAction").equals("episode"))||(!section.equals("Preferiti")&&toonEpisodes());
@@ -251,7 +278,7 @@ public class MainActivity extends Activity {
         }
         if(count==0)body.addView(text(section.equals("Preferiti")?"Nessun preferito. Aggiungi un contenuto dalla sua scheda.":"Nessun titolo trovato. Prova con un’altra ricerca.",16,MUTED));
         space(body,18);body.addView(text("Frecce per navigare · OK per scegliere · Indietro per tornare",11,MUTED));
-        root.post(()->{if(root.findFocus()==null)nav.getChildAt(section.equals("Cerca")?0:section.equals("Preferiti")?4:1).requestFocus();});
+        root.post(()->{if(root.findFocus()==null)nav.getChildAt(section.equals("Cerca")?0:section.equals("Preferiti")?5:1).requestFocus();});
     }
     boolean mediaSectionHasTitles;
     boolean mediaSection(){return section.equals("Film")||section.equals("Serie TV");}
@@ -309,11 +336,12 @@ public class MainActivity extends Activity {
         renderMediaSection();active.requestFocus();
     }
     String safeMetadata(JSONObject item){try{return StreamingCommunityCatalog.publicMetadata(item).toString();}catch(Exception e){return "{}";}}
-    void refreshSourceIndex(boolean force,Runnable after){
-        if(!force&&System.currentTimeMillis()-sourceIndexUpdated<60000){if(after!=null)after.run();return;}
+    void refreshSourceIndex(boolean force,Runnable after){refreshSourceIndex(force,false,after);}
+    void refreshSourceIndex(boolean force,boolean poll,Runnable after){
+        if(!force&&!poll&&System.currentTimeMillis()-sourceIndexUpdated<60000){if(after!=null)after.run();return;}
         if(after!=null)sourceIndexWaiters.add(after);if(sourceIndexLoading)return;sourceIndexLoading=true;
         worker.execute(()->{
-            try{JSONObject index=api("/v1/sources/stream4me"+(force?"?refresh=1":""),null);main.post(()->{
+            try{JSONObject index=api("/v1/sources/stream4me"+(force?"?refresh=1":""),null,poll?12000:65000);main.post(()->{
                 if(!alive)return;
                 try{applySourceIndex(index);sourceIndexWarning=index.optBoolean("usingLastValid");sourceIndexUpdated=System.currentTimeMillis();sourceIndexFailures=0;}catch(Exception e){sourceIndexWarning=true;sourceIndexFailures++;}
                 finishSourceIndex();
@@ -633,7 +661,7 @@ public class MainActivity extends Activity {
         });return image;
     }
     void focusCard(View view,JSONObject item){
-        view.setBackground(focus());view.setFocusable(true);view.setClickable(true);view.setContentDescription(item.optString("title"));view.setOnClickListener(v->openItem(item));view.setTag(item);view.setOnLongClickListener(v->{if(item.optString("addonId").equals("plugin.video.nikod.toonitalia")){toonActions(item);return true;}return false;});
+        view.setBackground(focus());view.setFocusable(true);view.setClickable(true);view.setContentDescription(item.optString("title"));view.setOnClickListener(v->openItem(item));view.setTag(item);view.setOnLongClickListener(v->{if(item.optString("addonId").equals("plugin.video.nikod.toonitalia")){toonActions(item);return true;}if(together.enabled()&&TogetherUI.metadata(item)!=null){new AlertDialog.Builder(this).setTitle(item.optString("title")).setItems(new String[]{"🍿 Guarda insieme"},(d,n)->together.watch(item)).show();return true;}return false;});
         view.setOnFocusChangeListener((v,on)->{v.animate().cancel();v.setScaleX(1f);v.setScaleY(1f);if(on)focusItem=item.optString("id");});
         if(screen.equals("home")&&!section.equals("Scopri")&&item.optString("id").equals(focusItem))view.post(()->{if(view.isAttachedToWindow())view.requestFocus();});
     }
@@ -687,7 +715,7 @@ public class MainActivity extends Activity {
     }
     JSONArray favorites(){try{return new JSONArray(prefs.getString("favorites","[]"));}catch(Exception e){return new JSONArray();}}
     boolean isFavorite(JSONObject item){if(item.optBoolean("localBrowserSession")&&currentSeries!=null)item=currentSeries;JSONArray saved=favorites();for(int i=0;i<saved.length();i++)if(saved.optJSONObject(i).optString("id").equals(item.optString("id")))return true;return false;}
-    void toggleFavorite(JSONObject item){if(item.optBoolean("localBrowserSession")&&currentSeries!=null)item=currentSeries;JSONArray before=favorites(),after=new JSONArray();boolean found=false;for(int i=0;i<before.length();i++){JSONObject entry=before.optJSONObject(i);if(entry.optString("id").equals(item.optString("id"))){found=true;continue;}after.put(entry);}if(!found)try{after.put(StreamingCommunityCatalog.publicMetadata(item));}catch(Exception ignored){}prefs.edit().putString("favorites",after.toString()).apply();}
+    void toggleFavorite(JSONObject item){if(item.optBoolean("personalLive"))return;if(item.optBoolean("localBrowserSession")&&currentSeries!=null)item=currentSeries;JSONArray before=favorites(),after=new JSONArray();boolean found=false;for(int i=0;i<before.length();i++){JSONObject entry=before.optJSONObject(i);if(entry.optString("id").equals(item.optString("id"))){found=true;continue;}after.put(entry);}if(!found)try{after.put(StreamingCommunityCatalog.publicMetadata(item));}catch(Exception ignored){}prefs.edit().putString("favorites",after.toString()).apply();}
     void searchCatalog(){searchCatalog("",null);}
     void searchCatalog(String initial){searchCatalog(initial,null);}
     void searchCatalog(String initial,JSONArray preset){
@@ -763,7 +791,7 @@ public class MainActivity extends Activity {
             throw new IOException("Ricerca scaduta");
         }finally{if(!job.isEmpty()){cancelRemote(job);if(currentJob.equals(job))currentJob="";}}
     }
-    void openItem(JSONObject item){if(!item.optString("collectionQuery").isEmpty()){searchCatalog(item.optString("collectionQuery"));unifiedSearch(item.optString("collectionQuery"));return;}rememberDiscover();focusItem=item.optString("id");if(item.optBoolean("isNotice")){new AlertDialog.Builder(this).setTitle(item.optString("title")).setMessage(item.optString("description")).setPositiveButton("OK",null).show();return;}if(item.optString("addonId").equals("plugin.video.nikod.toonitalia")&&item.optBoolean("isPlayable")){chooseEpisode(item);return;}if(item.optString("scAction").equals("episode")){chooseEpisode(item);return;}if(!item.optString("scAction").isEmpty()||isScSearch(item)){scCatalog(item);return;}if(item.optBoolean("isWeb")){openSourcePage(item);return;}if((item.optString("url").startsWith("plugin://")||item.optString("url").startsWith("/v1/route/"))){action(item);return;}details(item);}
+    void openItem(JSONObject item){if(item.optBoolean("personalLive")){liveDirectory.open(item);return;}if(item.optBoolean("isFolder")&&LiveDirectoryLayout.ROOT.equals(item.optString("url"))){liveDirectory.root();return;}if(!item.optString("collectionQuery").isEmpty()){searchCatalog(item.optString("collectionQuery"));unifiedSearch(item.optString("collectionQuery"));return;}rememberDiscover();focusItem=item.optString("id");if(item.optBoolean("isNotice")){new AlertDialog.Builder(this).setTitle(item.optString("title")).setMessage(item.optString("description")).setPositiveButton("OK",null).show();return;}if(item.optString("addonId").equals("plugin.video.nikod.toonitalia")&&item.optBoolean("isPlayable")){chooseEpisode(item);return;}if(item.optString("scAction").equals("episode")){chooseEpisode(item);return;}if(!item.optString("scAction").isEmpty()||isScSearch(item)){scCatalog(item);return;}if(item.optBoolean("isWeb")){openSourcePage(item);return;}if((item.optString("url").startsWith("plugin://")||item.optString("url").startsWith("/v1/route/"))){action(item);return;}details(item);}
     boolean posterItem(JSONObject item){return !item.optString("collectionQuery").isEmpty()||item.optString("scAction").equals("title")||(item.optString("addonId").equals("plugin.video.nikod.toonitalia")&&item.optString("action").equals("title"));}
     boolean toonEpisodes(){for(int n=0;n<items.length();n++){JSONObject item=items.optJSONObject(n);if(item!=null&&item.optString("addonId").equals("plugin.video.nikod.toonitalia")&&item.optBoolean("isPlayable"))return true;}return false;}
     void showAddons(){
@@ -819,6 +847,9 @@ public class MainActivity extends Activity {
                     JSONObject seasonProps=scPage(titleUrl+"/season-"+season,ua);
                     JSONArray directory=StreamingCommunityCatalog.episodes(seasonProps,origin),seasons=StreamingCommunityCatalog.seasons(seasonProps,origin);
                     JSONObject prepared=new JSONObject(item.toString()).put("seriesTitle",title.getString("name")).put("seasonNumber",season).put("episodeNumber",episode.getInt("number"));
+                    JSONObject identity=IntroTimestamps.verifiedIdentity(title,item.getLong("scTitleId"));
+                    if(identity==null)identity=IntroTimestamps.verifiedIdentity(seasonProps.getJSONObject("title"),item.getLong("scTitleId"));
+                    prepared.put("introIdentity",identity);
                     JSONObject next=PlaybackHistory.next(prepared,directory);
                     if(next==null){
                         JSONObject following=null;for(int n=0;n<seasons.length();n++){JSONObject candidate=seasons.getJSONObject(n);if(candidate.optInt("seasonNumber")>season&&(following==null||candidate.optInt("seasonNumber")<following.optInt("seasonNumber")))following=candidate;}
@@ -869,6 +900,7 @@ public class MainActivity extends Activity {
         TextView eyebrow=text(item.optString("tag")+(item.optString("year").isEmpty()?"":" · "+item.optString("year")),12,MINT);eyebrow.setLetterSpacing(.08f);copy.addView(eyebrow);space(copy,8);
         copy.addView(title(item.optString("title"),38));space(copy,12);TextView description=text(item.optString("description"),16,MUTED);description.setMaxWidth(dp(650));copy.addView(description);space(copy,24);
         LinearLayout actions=new LinearLayout(this);copy.addView(actions);TextView play=button("▶ Guarda ora",()->play(item));actions.addView(play,new LinearLayout.LayoutParams(-2,-2));
+        if(together.enabled()&&TogetherUI.metadata(item)!=null)actions.addView(button("🍿 Guarda insieme",()->together.watch(item)));
         TextView favorite=button(isFavorite(item)?"✓ Nella mia lista":"＋ La mia lista",()->{toggleFavorite(item);details(item);});LinearLayout.LayoutParams favoriteParams=new LinearLayout.LayoutParams(-2,-2);favoriteParams.leftMargin=dp(12);actions.addView(favorite,favoriteParams);play.requestFocus();
     }
     void action(JSONObject item){action(item,false);}
@@ -923,7 +955,7 @@ public class MainActivity extends Activity {
                                         try{for(String field:new String[]{"art","backdrop"})if(episode.optString(field).isEmpty()&&!item.optString(field).isEmpty())episode.put(field,item.getString(field));if(episode.optString("thumb").isEmpty())episode.put("thumb",item.optString("backdrop",item.optString("art")));}catch(Exception ignored){}
                                     }
                                 }
-                                catalogTitle=isRoot?"Stream4me":item.optString("title","Stream4me");if(isRoot)addonRoot=items;section=isRoot?"Scopri":"Catalogo";focusItem="";home();
+                                catalogTitle=isRoot?"Stream4me":item.optString("title","Stream4me");if(isRoot)addonRoot=items;section=isRoot?"Scopri":item.optString("addonId").equals("plugin.video.nikod.programfeed")?"Dirette":"Catalogo";focusItem="";home();
                             }
                         });return;
                     }else if(phase.equals("error"))throw new IOException(state.optString("error","Errore addon"));
@@ -974,7 +1006,7 @@ public class MainActivity extends Activity {
     long resumePosition(JSONObject source){if(source==null)return 0;JSONObject entry=PlaybackHistory.find(playbackHistory(),source);return entry==null||entry.optBoolean("completed")?0:entry.optLong("position");}
     void savePlayback(boolean durable){
         if(player==null||playingSource==null||playingSource.optBoolean("isLive")||!playingStarted||player.getDuration()<=0||player.isCurrentMediaItemLive())return;
-        try{JSONArray updated=PlaybackHistory.update(playbackHistory(),playingSource,player.getCurrentPosition(),player.getDuration(),player.getPlaybackState()==Player.STATE_ENDED,System.currentTimeMillis());Set<String> hidden=new java.util.HashSet<>(prefs.getStringSet("hiddenContinueGroups",java.util.Collections.emptySet()));hidden.remove(PlaybackHistory.group(playingSource));android.content.SharedPreferences.Editor edit=prefs.edit().putString("playbackHistory",updated.toString()).putStringSet("hiddenContinueGroups",hidden);if(durable)edit.commit();else edit.apply();lastProgressSave=System.currentTimeMillis();}catch(Exception ignored){}
+        try{JSONArray updated=PlaybackHistory.update(playbackHistory(),playingSource,player.getCurrentPosition(),player.getDuration(),episodeCompleted||player.getPlaybackState()==Player.STATE_ENDED,System.currentTimeMillis());Set<String> hidden=new java.util.HashSet<>(prefs.getStringSet("hiddenContinueGroups",java.util.Collections.emptySet()));hidden.remove(PlaybackHistory.group(playingSource));android.content.SharedPreferences.Editor edit=prefs.edit().putString("playbackHistory",updated.toString()).putStringSet("hiddenContinueGroups",hidden);if(durable)edit.commit();else edit.apply();lastProgressSave=System.currentTimeMillis();}catch(Exception ignored){}
     }
     void chooseEpisode(JSONObject source){
         long position=resumePosition(source);if(position<=0){resumeSource(source,0);return;}
@@ -987,6 +1019,7 @@ public class MainActivity extends Activity {
         try{JSONObject request=new JSONObject(source.toString()).put("resumeAt",position);if(!request.optString("scAction").isEmpty())scCatalog(request);else if(request.optString("url").startsWith("plugin://")||request.optString("url").startsWith("/v1/route/"))action(request);else play(request);}catch(Exception e){showError("Non riesco a riaprire questo titolo.");}
     }
     void startNext(JSONObject next){
+        if(together.next(next))return;
         if(next==null)return;savePlayback(true);
         try{JSONObject fresh=PlaybackHistory.source(next).put("resumeAt",0);android.util.Log.i("NicoStreamPlayback","NEXT_EPISODE id="+fresh.optLong("scEpisodeId"));resumeSource(fresh,0);prefs.edit().putString("playbackHistory",PlaybackHistory.update(playbackHistory(),fresh,0,0,false,System.currentTimeMillis()).toString()).apply();}catch(Exception e){home();showError("La puntata successiva non è disponibile.");}
     }
@@ -1072,6 +1105,7 @@ public class MainActivity extends Activity {
     }
     void play(JSONObject item){play(item,null);}
     void play(JSONObject item,ProgramLiveRecovery recovery){
+        if(item.optBoolean("personalLive")&&!PersonalLiveChannel.owned(item,account.uid())){liveDirectory.root();return;}
         screen="player";base();selected=item;
         JSONObject route=item.optJSONObject("resumeSource");
         if(recovery==null&&ProgramLiveRecovery.supports(route)){
@@ -1081,8 +1115,12 @@ public class MainActivity extends Activity {
         liveRecovery=live;playingSource=item.optJSONObject("resumeSource");if(playingSource==null&&!item.optBoolean("localBrowserSession"))try{playingSource=PlaybackHistory.source(item);}catch(Exception ignored){}lastProgressSave=0;root.setPadding(0,0,0,0);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         String url=item.optString("url");if(url.startsWith("/v1/media/"))url=server()+url;
         if(!(url.startsWith("https://")||url.startsWith("http://127.0.0.1:"))){if(live!=null){retryProgramLive(live,"INVALID_URL");return;}home();showError("Protocollo video non supportato");return;}
-        FrameLayout frame=new FrameLayout(this);root.addView(frame,new LinearLayout.LayoutParams(-1,-1));
-        SurfaceView surface=new SurfaceView(this);frame.addView(surface,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+        FrameLayout frame=new FrameLayout(this);frame.setBackgroundColor(Color.BLACK);
+        root.addView(frame,new LinearLayout.LayoutParams(-1,-1));
+        // Composite browser-session video with its controls during the handoff and relayout.
+        boolean compositeVideo=item.optBoolean("localBrowserSession")&&item.optJSONObject("drm")==null;
+        final View surface=compositeVideo?new TextureView(this):new SurfaceView(this);
+        frame.addView(surface,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
         TextView loading=text("Caricamento di "+item.optString("title")+"…",18,WHITE);loading.setGravity(Gravity.CENTER);frame.addView(loading,new FrameLayout.LayoutParams(-1,-1));
         transport=col();transport.setPadding(dp(20),dp(10),dp(20),dp(12));transport.setBackgroundColor(Color.argb(235,9,17,24));transport.addView(title(item.optString("title"),18));
         clock=text("0:00",12,MUTED);transport.addView(clock);seek=new SeekBar(this);seek.setId(View.generateViewId());seek.setFocusable(true);seek.setContentDescription("Posizione nel video. Sinistra e destra spostano di 10 secondi.");seek.setMax(1000);transport.addView(seek);
@@ -1101,6 +1139,22 @@ public class MainActivity extends Activity {
         seek.setNextFocusDownId(pauseButton.getId());seek.setNextFocusUpId(seek.getId());
         transport.addView(text("↑ Barra temporale · ← → Scegli comando · OK Conferma",11,MUTED));
         frame.addView(transport,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+        skipSegmentButton=button("",this::skipMarkedSegment);
+        skipSegmentButton.setId(View.generateViewId());
+        skipSegmentButton.setTextSize(14);
+        skipSegmentButton.setPadding(dp(16),dp(10),dp(16),dp(10));
+        skipSegmentButton.setVisibility(View.GONE);
+        skipSegmentButton.setNextFocusDownId(pauseButton.getId());
+        skipSegmentButton.setNextFocusUpId(seek.getId());
+        FrameLayout.LayoutParams skipLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.RIGHT);
+        skipLayout.rightMargin=dp(24);skipLayout.bottomMargin=dp(24);
+        frame.addView(skipSegmentButton,skipLayout);
+        transport.addOnLayoutChangeListener((view,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom)->{
+            if(view==transport)positionSkipSegment();
+        });
+        frame.addOnLayoutChangeListener((view,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom)->{
+            if(skipSegmentButton!=null&&skipSegmentButton.getParent()==view)positionSkipSegment();
+        });
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){seeking=true;}public void onStopTrackingTouch(SeekBar s){if(player!=null&&player.getDuration()>0)player.seekTo(player.getDuration()*s.getProgress()/1000);seeking=false;showControls();}public void onProgressChanged(SeekBar s,int p,boolean user){}});
         ExoPlayer.Builder builder=new ExoPlayer.Builder(this);
         if(live!=null)builder.setLoadControl(new DefaultLoadControl.Builder()
@@ -1117,7 +1171,13 @@ public class MainActivity extends Activity {
             final String browserUa=item.optString("browserIdentity"), mediaHost=Uri.parse(url).getHost();
             builder.setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this,()->new BrowserSessionDataSource(browserUa,captured,mediaHost))));
         }
-        player=builder.build();final ExoPlayer current=player;player.setVideoSurfaceView(surface);
+        player=builder.build();final ExoPlayer current=player;
+        if(surface instanceof TextureView)player.setVideoTextureView((TextureView)surface);
+        else player.setVideoSurfaceView((SurfaceView)surface);
+        frame.addOnLayoutChangeListener((view,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom)->{
+            if(player==current)sizePlaybackSurface(frame,surface,current.getVideoSize());
+        });
+        if(live==null&&!item.optBoolean("isLive"))introSkip=new IntroSkipSession(playingSource);
         if(live!=null)current.addAnalyticsListener(new AnalyticsListener(){
             @Override public void onLoadCompleted(EventTime time,LoadEventInfo info,MediaLoadData data){
                 if(player==current&&data.dataType==C.DATA_TYPE_MEDIA&&info.bytesLoaded>0)
@@ -1126,7 +1186,9 @@ public class MainActivity extends Activity {
         });
         player.addListener(new Player.Listener(){
             @Override public void onRenderedFirstFrame(){if(player!=current)return;if(!playingStarted)logProgramLive(live,"first_frame","");playingStarted=true;savePlayback(false);loading.setVisibility(View.GONE);android.util.Log.i("NicoStreamPlayback","FIRST_FRAME");}
-            @Override public void onVideoSizeChanged(VideoSize size){frame.post(()->{if(player!=current||size.height==0)return;float aspect=(float)size.width*size.pixelWidthHeightRatio/size.height;int w=frame.getWidth(),h=frame.getHeight();if(w==0||h==0)return;int vw=Math.min(w,(int)(h*aspect)),vh=(int)(vw/aspect);surface.setLayoutParams(new FrameLayout.LayoutParams(vw,vh,Gravity.CENTER));});}
+            @Override public void onVideoSizeChanged(VideoSize size){
+                frame.post(()->{if(player==current)sizePlaybackSurface(frame,surface,size);});
+            }
             @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition,Player.PositionInfo newPosition,int reason){if(player==current&&playingStarted)savePlayback(false);}
             @Override public void onIsPlayingChanged(boolean isPlaying){if(player!=current)return;
                 if(!isPlaying)savePlayback(false);
@@ -1134,7 +1196,7 @@ public class MainActivity extends Activity {
                     android.util.Log.i("NicoStreamPlayback","PROGRAM_LIVE_JUMP_RESUMED");
                     logProgramLive(live,"live_resumed","");
                 }}
-            @Override public void onPlaybackStateChanged(int state){if(player!=current)return;if(state==Player.STATE_ENDED){if(live!=null){retryProgramLive(live,"STREAM_ENDED");return;}savePlayback(true);JSONObject next=item.optJSONObject("nextEpisode");if(next!=null)startNext(next);else home();}else if(state==Player.STATE_BUFFERING)loading.setVisibility(View.VISIBLE);else if(state==Player.STATE_READY&&current.getCurrentPosition()>0)loading.setVisibility(View.GONE);}
+            @Override public void onPlaybackStateChanged(int state){if(player!=current)return;if(state==Player.STATE_ENDED){if(together.client.active()){savePlayback(true);JSONObject nextTogether=item.optJSONObject("nextEpisode");if(nextTogether!=null)together.next(nextTogether);else together.panel();return;}if(live!=null){retryProgramLive(live,"STREAM_ENDED");return;}savePlayback(true);JSONObject next=item.optJSONObject("nextEpisode");if(next!=null)startNext(next);else home();}else if(state==Player.STATE_BUFFERING)loading.setVisibility(View.VISIBLE);else if(state==Player.STATE_READY&&current.getCurrentPosition()>0)loading.setVisibility(View.GONE);}
             @Override public void onPlayerError(PlaybackException e){
                 if(player!=current)return;
                 if(live!=null&&e.errorCode==PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
@@ -1149,7 +1211,8 @@ public class MainActivity extends Activity {
                     retryProgramLive(live,e.getErrorCodeName());return;
                 }
                 logProgramLive(live,"failed",e.getErrorCodeName());
-                android.util.Log.e("NicoStreamPlayback",e.getErrorCodeName(),e);
+                if(!item.optBoolean("personalLive"))android.util.Log.e("NicoStreamPlayback",e.getErrorCodeName(),e);
+                if(item.optBoolean("personalLive")){home();new AlertDialog.Builder(MainActivity.this).setTitle("Canale non riproducibile").setMessage("La sorgente non ha accettato il video. Puoi riprovare o verificare l’indirizzo salvato.").setPositiveButton("OK",null).show();return;}
                 if(item.optString("addonId").equals("plugin.video.nikod.toonitalia")){
                     JSONObject source=item.optJSONObject("resumeSource");home();toonFailure(source==null?item:source,"La sorgente non ha accettato la riproduzione. Puoi provare un altro server dell’episodio.");
                 }else if(item.optBoolean("localBrowserSession")){
@@ -1167,17 +1230,81 @@ public class MainActivity extends Activity {
             media.setDrmConfiguration(new MediaItem.DrmConfiguration.Builder(C.WIDEVINE_UUID).setLicenseUri(license).setLicenseRequestHeaders(EngineAccess.sameOrigin(server(),license)?Collections.singletonMap("Authorization",EngineAccess.authorization(server(),license,prefs.getString("serverKey",""))):Collections.emptyMap()).setForceDefaultLicenseUri(true).setMultiSession(true).build());
         }
         JSONArray subs=item.optJSONArray("subtitles");if(subs!=null){ArrayList<MediaItem.SubtitleConfiguration> configs=new ArrayList<>();for(int i=0;i<subs.length();i++){String sub=subs.optString(i);if(sub.startsWith("/v1/media/"))sub=server()+sub;if(sub.startsWith("https://")||sub.startsWith("http://127.0.0.1:"))configs.add(new MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub)).setMimeType(sub.contains(".vtt")?MimeTypes.TEXT_VTT:MimeTypes.APPLICATION_SUBRIP).setLabel("Sottotitoli "+(i+1)).build());}media.setSubtitleConfigurations(configs);}
-        long resume=item.optBoolean("isLive")?0:item.optLong("resumeAt",resumePosition(playingSource));if(item.optBoolean("isLive"))player.setMediaItem(media.build());else player.setMediaItem(media.build(),Math.max(0,resume));if(resume>0)android.util.Log.i("NicoStreamPlayback","RESUME_REQUEST_MS="+resume);player.prepare();player.play();showControls();pauseButton.requestFocus();
+        long resume=item.optBoolean("isLive")?0:item.optLong("resumeAt",resumePosition(playingSource));if(item.optBoolean("isLive"))player.setMediaItem(media.build());else player.setMediaItem(media.build(),Math.max(0,resume));if(resume>0)android.util.Log.i("NicoStreamPlayback","RESUME_REQUEST_MS="+resume);player.prepare();if(together.client.active())together.attach(player,frame);else player.play();showControls();pauseButton.requestFocus();
         final boolean[] playbackVerified={false};
-        Runnable tick=new Runnable(){public void run(){if(!alive||player!=current)return;long duration=current.getDuration(),pos=current.getCurrentPosition();long now=android.os.SystemClock.elapsedRealtime();if(live!=null&&current.getPlayWhenReady()&&live.liveJumpTimedOut(now)){retryProgramLive(live,"LIVE_JUMP_TIMEOUT");return;}if(live!=null&&live.update(now,current.isPlaying(),current.getPlayWhenReady()&&current.getPlaybackState()==Player.STATE_BUFFERING)){retryProgramLive(live,"BUFFER_TIMEOUT");return;}if(playingStarted&&System.currentTimeMillis()-lastProgressSave>=5000)savePlayback(false);if(playingStarted&&current.getVideoFormat()!=null&&pos>=5000&&!playbackVerified[0]){playbackVerified[0]=true;android.util.Log.i("NicoStreamPlayback","PROGRESS_MS="+pos+" VIDEO="+(current.getVideoFormat()!=null)+" AUDIO="+(current.getAudioFormat()!=null));}clock.setText(time(pos)+(duration>0?" / "+time(duration):" · DIRETTA"));if(duration>0&&!seeking)seek.setProgress((int)(pos*1000/duration));pauseButton.setText(current.isPlaying()?"Ⅱ Pausa":"▶ Riprendi");if(System.currentTimeMillis()>controlUntil&&current.isPlaying()&&!seeking&&!seek.hasFocus())transport.setVisibility(View.GONE);main.postDelayed(this,500);}};main.post(tick);
+        Runnable tick=new Runnable(){public void run(){if(!alive||player!=current)return;long duration=current.getDuration(),pos=current.getCurrentPosition();updateSkipSegment();long now=android.os.SystemClock.elapsedRealtime();if(live!=null&&current.getPlayWhenReady()&&live.liveJumpTimedOut(now)){retryProgramLive(live,"LIVE_JUMP_TIMEOUT");return;}if(live!=null&&live.update(now,current.isPlaying(),current.getPlayWhenReady()&&current.getPlaybackState()==Player.STATE_BUFFERING)){retryProgramLive(live,"BUFFER_TIMEOUT");return;}if(playingStarted&&System.currentTimeMillis()-lastProgressSave>=5000)savePlayback(false);if(playingStarted&&current.getVideoFormat()!=null&&pos>=5000&&!playbackVerified[0]){playbackVerified[0]=true;android.util.Log.i("NicoStreamPlayback","PROGRESS_MS="+pos+" VIDEO="+(current.getVideoFormat()!=null)+" AUDIO="+(current.getAudioFormat()!=null));}clock.setText(time(pos)+(duration>0?" / "+time(duration):" · DIRETTA"));if(duration>0&&!seeking)seek.setProgress((int)(pos*1000/duration));pauseButton.setText(current.isPlaying()?"Ⅱ Pausa":"▶ Riprendi");if(System.currentTimeMillis()>controlUntil&&current.isPlaying()&&!seeking&&!seek.hasFocus()){
+            transport.setVisibility(View.GONE);positionSkipSegment();
+        }main.postDelayed(this,500);}};main.post(tick);
         main.postDelayed(()->{if(live==null&&alive&&player==current&&current.getPlaybackState()==Player.STATE_BUFFERING&&current.getCurrentPosition()==0){details(item);showError("La sorgente non risponde. Prova un’altra sorgente dal catalogo.");}},45000);
+    }
+    void sizePlaybackSurface(FrameLayout frame,View surface,VideoSize size){
+        if(size.width<=0||size.height<=0||frame.getWidth()<=0||frame.getHeight()<=0)return;
+        float aspect=(float)size.width*size.pixelWidthHeightRatio/size.height;
+        if(!Float.isFinite(aspect)||aspect<=0)return;
+        int width=Math.min(frame.getWidth(),Math.round(frame.getHeight()*aspect));
+        int height=Math.min(frame.getHeight(),Math.round(width/aspect));
+        if(width<=0||height<=0)return;
+        FrameLayout.LayoutParams layout=(FrameLayout.LayoutParams)surface.getLayoutParams();
+        if(layout.width==width&&layout.height==height)return;
+        surface.setLayoutParams(new FrameLayout.LayoutParams(width,height,Gravity.CENTER));
     }
     String time(long ms){long s=Math.max(0,ms/1000);return s>=3600?String.format(Locale.ROOT,"%d:%02d:%02d",s/3600,s/60%60,s%60):String.format(Locale.ROOT,"%d:%02d",s/60,s%60);}
     void togglePlay(){if(player!=null){if(player.isPlaying())player.pause();else player.play();showControls();}}
     void seekBy(long delta){
         if(player==null)return;long target=Math.max(0,player.getCurrentPosition()+delta),duration=player.getDuration();if(duration>0)target=Math.min(target,duration);player.seekTo(target);showControls();
     }
-    void showControls(){if(transport!=null){boolean hidden=transport.getVisibility()!=View.VISIBLE;transport.setVisibility(View.VISIBLE);controlUntil=System.currentTimeMillis()+6000;if(hidden&&pauseButton!=null)pauseButton.requestFocus();}}
+    void updateSkipSegment(){
+        if(player==null||introSkip==null||skipSegmentButton==null)return;
+        IntroTimestamps.Segment segment=introSkip.update(player.getCurrentPosition(),player.getDuration(),
+                player.isCurrentMediaItemSeekable()&&!player.isCurrentMediaItemLive());
+        if(segment!=null){
+            boolean appeared=skipSegmentButton.getVisibility()!=View.VISIBLE||skipSegmentButton.getTag()!=segment;
+            skipSegmentButton.setTag(segment);
+            skipSegmentButton.setText(segment.label(selected!=null&&selected.optJSONObject("nextEpisode")!=null));
+            skipSegmentButton.setVisibility(View.VISIBLE);
+            positionSkipSegment();
+            pauseButton.setNextFocusUpId(skipSegmentButton.getId());
+            boolean television=(getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_TYPE_MASK)
+                    ==android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
+            if(appeared&&television)skipSegmentButton.requestFocus();
+        }else{
+            if(skipSegmentButton.hasFocus()){showControls();pauseButton.requestFocus();}
+            skipSegmentButton.setVisibility(View.GONE);
+            skipSegmentButton.setTag(null);
+            pauseButton.setNextFocusUpId(seek.getId());
+        }
+    }
+    void positionSkipSegment(){
+        if(skipSegmentButton==null||transport==null)return;
+        FrameLayout.LayoutParams layout=(FrameLayout.LayoutParams)skipSegmentButton.getLayoutParams();
+        int bottom=dp(24)+(transport.getVisibility()==View.VISIBLE?transport.getHeight():0);
+        if(layout.bottomMargin!=bottom){
+            layout.bottomMargin=bottom;
+            skipSegmentButton.setLayoutParams(layout);
+        }
+    }
+    void skipMarkedSegment(){
+        if(player==null||introSkip==null||!player.isCurrentMediaItemSeekable()||player.isCurrentMediaItemLive())return;
+        IntroTimestamps.Segment segment=introSkip.update(player.getCurrentPosition(),player.getDuration(),true);
+        if(segment==null)return;
+        JSONObject next=selected==null?null:selected.optJSONObject("nextEpisode");
+        if(segment.kind.equals("credits")&&next!=null){
+            episodeCompleted=true;
+            startNext(next);
+        }else{
+            seekBy(segment.endMs-player.getCurrentPosition());
+            updateSkipSegment();
+        }
+    }
+    void showControls(){
+        if(transport==null)return;
+        boolean hidden=transport.getVisibility()!=View.VISIBLE;
+        transport.setVisibility(View.VISIBLE);positionSkipSegment();controlUntil=System.currentTimeMillis()+6000;
+        if(hidden){
+            if(skipSegmentButton!=null&&skipSegmentButton.getVisibility()==View.VISIBLE)skipSegmentButton.requestFocus();
+            else if(pauseButton!=null)pauseButton.requestFocus();
+        }
+    }
     void tracks(){
         if(player==null)return;showControls();Tracks all=player.getCurrentTracks();ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> actions=new ArrayList<>();
         labels.add("Disattiva sottotitoli");actions.add(()->player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT,true).build()));
@@ -1211,7 +1338,8 @@ public class MainActivity extends Activity {
                 if(key==KeyEvent.KEYCODE_MEDIA_FAST_FORWARD||key==KeyEvent.KEYCODE_MEDIA_REWIND){seekBy(key==KeyEvent.KEYCODE_MEDIA_FAST_FORWARD?10000:-10000);return true;}
                 boolean horizontal=key==KeyEvent.KEYCODE_DPAD_LEFT||key==KeyEvent.KEYCODE_DPAD_RIGHT;
                 boolean navigation=horizontal||key==KeyEvent.KEYCODE_DPAD_UP||key==KeyEvent.KEYCODE_DPAD_DOWN||key==KeyEvent.KEYCODE_DPAD_CENTER||key==KeyEvent.KEYCODE_ENTER||key==KeyEvent.KEYCODE_NUMPAD_ENTER;
-                if(navigation&&transport!=null&&transport.getVisibility()!=View.VISIBLE){showControls();pauseButton.requestFocus();revealKey=key;return true;}
+                if(navigation&&transport!=null&&transport.getVisibility()!=View.VISIBLE
+                        &&(skipSegmentButton==null||!skipSegmentButton.hasFocus())){showControls();revealKey=key;return true;}
                 if(navigation)showControls();
                 if(horizontal&&seek!=null&&seek.hasFocus()){seekBy(key==KeyEvent.KEYCODE_DPAD_RIGHT?10000:-10000);return true;}
                 if(seek!=null&&seek.hasFocus()&&(key==KeyEvent.KEYCODE_DPAD_CENTER||key==KeyEvent.KEYCODE_ENTER||key==KeyEvent.KEYCODE_NUMPAD_ENTER)){
@@ -1229,17 +1357,19 @@ public class MainActivity extends Activity {
     void openSourcePage(JSONObject item){openSourcePage(item,false);}
     void openSourcePage(JSONObject item,boolean automatic){withSourceIndex(()->openSourcePageResolved(currentSource(item),automatic));}
     void openSourcePageResolved(JSONObject item,boolean automatic){
+        final boolean personal=item.optBoolean("personalLive");
+        if(personal&&!PersonalLiveChannel.owned(item,account.uid())){liveDirectory.root();return;}
         Uri uri=Uri.parse(item.optString("url"));
-        if(!"https".equals(uri.getScheme())||!sourceHost(uri.getHost())){showError("Pagina sorgente non consentita");return;}
+        if(!"https".equals(uri.getScheme())||!(personal?PersonalLiveChannel.validAddress(uri.toString()):sourceHost(uri.getHost()))){showError("Pagina sorgente non consentita");return;}
         browserMediaCandidate=null;browserPage=uri.toString();
-        screen="web";base();automaticEpisode=automatic?item:null;root.setPadding(dp(14),dp(10),dp(14),dp(8));
+        screen="web";base();selected=item;automaticEpisode=automatic?item:null;root.setPadding(dp(14),dp(10),dp(14),dp(8));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(button("‹ Catalogo",this::home));
         TextView label=text("Pagina sorgente · sessione sul dispositivo",14,MUTED);bar.addView(label,new LinearLayout.LayoutParams(0,-2,1));
         nativePlayerButton=button("Player dell’app",()->{if(browserMediaCandidate!=null)play(browserMediaCandidate);});
         nativePlayerButton.setEnabled(false);nativePlayerButton.setAlpha(.45f);bar.addView(nativePlayerButton);
-        bar.addView(button("Ricarica",()->refreshSourceIndex(true,()->openSourcePage(currentSource(item),automatic))));root.addView(bar);
+        bar.addView(button("Ricarica",()->{if(personal)openSourcePageResolved(item,false);else refreshSourceIndex(true,()->openSourcePage(currentSource(item),automatic));}));root.addView(bar);
         webFrame=new FrameLayout(this);root.addView(webFrame,new LinearLayout.LayoutParams(-1,0,1));
         try{browser=new WebView(this);}catch(Exception e){home();showError("Il componente browser Android non è disponibile su questo dispositivo.");return;}
         browser.setBackgroundColor(BG);webFrame.addView(browser,new FrameLayout.LayoutParams(-1,-1));
@@ -1248,29 +1378,29 @@ public class MainActivity extends Activity {
         settings.setMediaPlaybackRequiresUserGesture(!automatic);
         browserIdentity=settings.getUserAgentString();
         final WebView sourceBrowser=browser;
-        final boolean streamingCommunitySession=uri.getHost()!=null&&uri.getHost().toLowerCase(Locale.ROOT).matches("(?:www\\.)?streaming-?community[a-z0-9-]*\\.[a-z]{2,}");
+        final boolean streamingCommunitySession=!personal&&uri.getHost()!=null&&uri.getHost().toLowerCase(Locale.ROOT).matches("(?:www\\.)?streaming-?community[a-z0-9-]*\\.[a-z]{2,}");
         browser.setWebViewClient(new WebViewClient(){
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){
-                observeSourceRequest(sourceBrowser,request,streamingCommunitySession);return null;
+                observeSourceRequest(sourceBrowser,request,streamingCommunitySession,personal?item:null);return null;
             }
             @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon){
                 browserPage=url;browserMediaCandidate=null;nativePlayerButton.setEnabled(false);nativePlayerButton.setAlpha(.45f);
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
                 if(!request.isForMainFrame())return false;
-                Uri target=request.getUrl();return !"https".equals(target.getScheme())||!sourceHost(target.getHost());
+                Uri target=request.getUrl();return !"https".equals(target.getScheme())||!(personal?PersonalLiveChannel.validAddress(target.toString()):sourceHost(target.getHost()));
             }
             @Override public void onPageFinished(WebView view,String url){
                 label.setText("Pagina sorgente · "+Uri.parse(url).getHost());
                 Uri pageUri=Uri.parse(url);String path=pageUri.getPath()==null?"":pageUri.getPath();
-                android.util.Log.i("NicoStreamPlayback","SC_PAGE path="+path+" title="+view.getTitle());
+                if(!personal)android.util.Log.i("NicoStreamPlayback","SC_PAGE path="+path+" title="+view.getTitle());
                 if(streamingCommunitySession&&(path.contains("/watch")||path.contains("/iframe/")))prefs.edit().putString("scLastPage",url).apply();
             }
             @Override public void onReceivedHttpError(WebView view,WebResourceRequest request,WebResourceResponse response){if(request.isForMainFrame())label.setText("Il sito risponde HTTP "+response.getStatusCode());}
         });
         try{ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient(){
             @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request){
-                observeSourceRequest(sourceBrowser,request,streamingCommunitySession);return null;
+                observeSourceRequest(sourceBrowser,request,streamingCommunitySession,personal?item:null);return null;
             }
         });}catch(RuntimeException ignored){}
         browser.setWebChromeClient(new WebChromeClient(){
@@ -1288,7 +1418,7 @@ public class MainActivity extends Activity {
         }
         browser.loadUrl(uri.toString());if(!automatic)browser.requestFocus();
     }
-    void observeSourceRequest(WebView sourceView,WebResourceRequest request,boolean scSession){
+    void observeSourceRequest(WebView sourceView,WebResourceRequest request,boolean scSession,JSONObject personalSource){
                 Uri mediaUri=request.getUrl();String path=mediaUri.getPath()==null?"":mediaUri.getPath().toLowerCase(Locale.ROOT);
                 String host=mediaUri.getHost()==null?"":mediaUri.getHost().toLowerCase(Locale.ROOT);
                 boolean videoHost=host.equals("vixsrc.to")||host.endsWith(".vixsrc.to")||host.equals("vixcloud.co")||host.endsWith(".vixcloud.co")||host.equals("vixcloud.cc")||host.endsWith(".vixcloud.cc");
@@ -1297,25 +1427,25 @@ public class MainActivity extends Activity {
                 boolean observedMedia=path.endsWith(".m3u8")||path.endsWith(".mpd")||path.endsWith(".mp4")||path.contains("/playlist/");
                 if(scSession&&observedMedia)android.util.Log.i("NicoStreamPlayback","SC_BROWSER_MEDIA host="+host+" refererHost="+referringHost);
                 videoHost=videoHost||sourceHost(referringHost);
-                if(scSession&&videoHost&&"https".equals(mediaUri.getScheme())&&"GET".equals(request.getMethod())&&(path.endsWith(".m3u8")||path.endsWith(".mpd")||path.endsWith(".mp4")||path.contains("/playlist/"))){
+                if(((scSession&&videoHost)||(personalSource!=null&&PersonalLiveChannel.validAddress(mediaUri.toString())))&&"https".equals(mediaUri.getScheme())&&"GET".equals(request.getMethod())&&(path.endsWith(".m3u8")||path.endsWith(".mpd")||path.endsWith(".mp4")||path.contains("/playlist/"))){
                     final Map<String,String> headers=new HashMap<>(request.getRequestHeaders());
                     main.post(()->{
-                        if(browser!=sourceView||!screen.equals("web")||browserMediaCandidate!=null)return;
+                        if(browser!=sourceView||!screen.equals("web")||browserMediaCandidate!=null||personalSource!=null&&!PersonalLiveChannel.owned(personalSource,account.uid()))return;
                         try{
-                            JSONObject candidate=new JSONObject();candidate.put("id","sc-local");candidate.put("url",mediaUri.toString());
-                            candidate.put("title",automaticEpisode!=null?automaticEpisode.optString("title"):sourceView.getTitle()==null?catalogTitle:sourceView.getTitle());candidate.put("tag","STREAMINGCOMMUNITY · PLAYER NATIVO");
+                            JSONObject candidate=personalSource==null?new JSONObject():new JSONObject(personalSource.toString());if(personalSource==null)candidate.put("id","sc-local");candidate.put("url",mediaUri.toString());
+                            if(personalSource==null){candidate.put("title",automaticEpisode!=null?automaticEpisode.optString("title"):sourceView.getTitle()==null?catalogTitle:sourceView.getTitle());candidate.put("tag","STREAMINGCOMMUNITY · PLAYER NATIVO");}
                             candidate.put("localBrowserSession",true);candidate.put("browserHeaders",new JSONObject(headers));candidate.put("browserIdentity",browserIdentity);
                             candidate.put("webSource",sourceView.getUrl());candidate.put("mime",(path.endsWith(".m3u8")||path.contains("/playlist/"))?MimeTypes.APPLICATION_M3U8:path.endsWith(".mpd")?MimeTypes.APPLICATION_MPD:MimeTypes.VIDEO_MP4);
                             if(automaticEpisode!=null){candidate.put("resumeSource",PlaybackHistory.source(automaticEpisode));candidate.put("resumeAt",automaticEpisode.optLong("resumeAt",resumePosition(automaticEpisode)));if(automaticEpisode.optJSONObject("nextEpisode")!=null)candidate.put("nextEpisode",automaticEpisode.getJSONObject("nextEpisode"));}
                             browserMediaCandidate=candidate;nativePlayerButton.setEnabled(true);nativePlayerButton.setAlpha(1f);nativePlayerButton.setText("▶ Player dell’app");
-                            android.util.Log.i("NicoStreamPlayback","SC_LOCAL_MEDIA_AVAILABLE host="+host+" type="+candidate.optString("mime"));
+                            if(personalSource==null)android.util.Log.i("NicoStreamPlayback","SC_LOCAL_MEDIA_AVAILABLE host="+host+" type="+candidate.optString("mime"));
                             if(automaticEpisode!=null){android.util.Log.i("NicoStreamPlayback","SC_AUTO_NATIVE episode="+automaticEpisode.optLong("scEpisodeId"));automaticEpisode=null;play(candidate);}
                         }catch(Exception ignored){}
                     });
                 }
     }
     void returnToSource(JSONObject media){
-        try{JSONObject page=new JSONObject();page.put("url",media.optString("webSource"));page.put("title",media.optString("title"));page.put("isWeb",true);openSourcePage(page);}catch(Exception e){home();}
+        try{JSONObject page=media.optBoolean("personalLive")?new JSONObject(media.toString()):new JSONObject();page.put("url",media.optString("webSource"));page.put("title",media.optString("title"));page.put("isWeb",true);if(page.optBoolean("personalLive"))openSourcePageResolved(page,false);else openSourcePage(page);}catch(Exception e){home();}
     }
     void closeWebFullscreen(){
         if(webCustomView!=null&&webFrame!=null){webFrame.removeView(webCustomView);webCustomView=null;}
@@ -1344,8 +1474,8 @@ public class MainActivity extends Activity {
             .setNegativeButton("Resta",(dialog,which)->{if(first!=null)first.requestFocus();})
             .setPositiveButton("Esci",(dialog,which)->finish()).show();
     }
-    @Override public void onBackPressed(){if(marvelDetail&&(seriesScreen!=null||screen.equals("details"))){marvelDetail=false;showMarvelGuide();return;}if(screen.equals("search")&&marvelSearch){cancelSearch();marvelSearch=false;showMarvelGuide();return;}if(screen.equals("search")){cancelSearch();section=searchBackSection;catalogTitle=searchBackTitle;items=searchBackItems;home();}else if(screen.equals("web")){if(automaticEpisode!=null){automaticEpisode=null;home();}else if(webCustomView!=null)closeWebFullscreen();else if(browser!=null&&browser.canGoBack())browser.goBack();else home();}else if(screen.equals("loading")){cancelJob();home();}else if(screen.equals("player")){if(selected!=null&&(selected.optBoolean("localBrowserSession")||selected.optString("addonId").equals("plugin.video.nikod.toonitalia")||selected.optString("addonId").equals("plugin.video.nikod.programfeed")))home();else details(selected);}else if(!screen.equals("home")){home();}else if(section.equals("Scopri")){backFromDiscover();}else if(!history.isEmpty()){previous();}else{section="Scopri";discoverScrollY=0;focusItem="";home();}}
-    @Override protected void onPause(){if(liveRecovery!=null&&(liveRecovery.pending||screen.equals("loading"))){cancelJob();home();}if(opening!=null&&opening.visible())opening.dismiss();main.removeCallbacks(programHomeRefresh);if(seriesScreen!=null)seriesScreen.setActive(false);if(heroCarousel!=null)heroCarousel.setActive(false);savePlayback(true);super.onPause();if(player!=null)player.pause();if(browser!=null)browser.onPause();}
-    @Override protected void onResume(){super.onResume();main.removeCallbacks(programHomeRefresh);main.post(programHomeRefresh);if(seriesScreen!=null)seriesScreen.setActive(true);if(updates!=null)updates.onResume();if(heroCarousel!=null)heroCarousel.setActive(opening==null||!opening.visible());if(browser!=null)browser.onResume();}
-    @Override protected void onDestroy(){if(toonArtwork!=null)toonArtwork.close();if(seriesScreen!=null){seriesScreen.close();seriesScreen=null;}if(searchScreen!=null){searchScreen.close();searchScreen=null;}if(posterBadges!=null)posterBadges.close();if(updates!=null)updates.close();if(heroCarousel!=null){heroCarousel.dispose();heroCarousel=null;}savePlayback(true);alive=false;cancelJob();if(browser!=null){try{ServiceWorkerController.getInstance().setServiceWorkerClient(null);}catch(RuntimeException ignored){}browser.destroy();browser=null;}if(player!=null){player.release();player=null;}main.removeCallbacksAndMessages(null);worker.shutdown();diagnosticsWorker.shutdownNow();artworkWorker.shutdownNow();artworkCache.evictAll();super.onDestroy();}
+    @Override public void onBackPressed(){if(marvelDetail&&(seriesScreen!=null||screen.equals("details"))){marvelDetail=false;showMarvelGuide();return;}if(screen.equals("search")&&marvelSearch){cancelSearch();marvelSearch=false;showMarvelGuide();return;}if(screen.equals("search")){cancelSearch();section=searchBackSection;catalogTitle=searchBackTitle;items=searchBackItems;home();}else if(screen.equals("web")){if(automaticEpisode!=null){automaticEpisode=null;home();}else if(webCustomView!=null)closeWebFullscreen();else if(browser!=null&&browser.canGoBack())browser.goBack();else home();}else if(screen.equals("loading")){cancelJob();home();}else if(screen.equals("player")){if(selected!=null&&(selected.optBoolean("localBrowserSession")||selected.optBoolean("personalLive")||selected.optString("addonId").equals("plugin.video.nikod.toonitalia")||selected.optString("addonId").equals("plugin.video.nikod.programfeed")))home();else details(selected);}else if(!screen.equals("home")){home();}else if(section.equals("Scopri")){backFromDiscover();}else if(!history.isEmpty()){previous();}else{section="Scopri";discoverScrollY=0;focusItem="";home();}}
+    @Override protected void onPause(){main.removeCallbacks(sourceIndexPoll);if(liveRecovery!=null&&(liveRecovery.pending||screen.equals("loading"))){cancelJob();home();}if(opening!=null&&opening.visible())opening.dismiss();main.removeCallbacks(programHomeRefresh);if(seriesScreen!=null)seriesScreen.setActive(false);if(heroCarousel!=null)heroCarousel.setActive(false);savePlayback(true);super.onPause();if(player!=null)player.pause();if(browser!=null)browser.onPause();}
+    @Override protected void onResume(){super.onResume();if(account!=null)account.maybeRefresh();main.removeCallbacks(sourceIndexPoll);main.post(sourceIndexPoll);main.removeCallbacks(programHomeRefresh);main.post(programHomeRefresh);if(seriesScreen!=null)seriesScreen.setActive(true);if(updates!=null)updates.onResume();if(heroCarousel!=null)heroCarousel.setActive(opening==null||!opening.visible());if(browser!=null)browser.onResume();}
+    @Override protected void onDestroy(){if(account!=null)account.close();if(together!=null)together.close();if(introSkip!=null){introSkip.close();introSkip=null;}if(toonArtwork!=null)toonArtwork.close();if(seriesScreen!=null){seriesScreen.close();seriesScreen=null;}if(searchScreen!=null){searchScreen.close();searchScreen=null;}if(posterBadges!=null)posterBadges.close();if(updates!=null)updates.close();if(heroCarousel!=null){heroCarousel.dispose();heroCarousel=null;}savePlayback(true);alive=false;cancelJob();if(browser!=null){try{ServiceWorkerController.getInstance().setServiceWorkerClient(null);}catch(RuntimeException ignored){}browser.destroy();browser=null;}if(player!=null){player.release();player=null;}main.removeCallbacksAndMessages(null);worker.shutdown();diagnosticsWorker.shutdownNow();artworkWorker.shutdownNow();artworkCache.evictAll();super.onDestroy();}
 }

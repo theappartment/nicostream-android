@@ -12,7 +12,7 @@ final class SettingsScreen {
         this.app=app;view=new LinearLayout(app);view.setPadding(0,app.dp(18),0,0);
         LinearLayout left=app.col();left.setPadding(0,0,app.dp(24),0);view.addView(left,new LinearLayout.LayoutParams(0,-1,.32f));left.addView(app.title("Impostazioni",26));left.addView(app.text("Personalizza NicoFlix",12,app.MUTED));app.space(left,22);
         ScrollView scroll=new ScrollView(app);scroll.setFillViewport(true);content=app.col();content.setPadding(app.dp(22),app.dp(18),app.dp(22),app.dp(18));content.setBackground(app.bg(Color.rgb(10,12,15),12));scroll.addView(content);view.addView(scroll,new LinearLayout.LayoutParams(0,-1,.68f));
-        String[] names={"Contenuti e home","Aggiornamenti","Sorgenti","Connessione","Informazioni"};int[] icons={R.drawable.ic_nav_catalog,R.drawable.ic_nav_discover,R.drawable.ic_nav_settings,R.drawable.ic_nav_settings,R.drawable.ic_nav_favorites};
+        String[] names={"Contenuti e home","Aggiornamenti","Sorgenti","Connessione","Account NicoFlix","Informazioni"};int[] icons={R.drawable.ic_nav_catalog,R.drawable.ic_nav_discover,R.drawable.ic_nav_settings,R.drawable.ic_nav_settings,R.drawable.ic_nav_favorites,R.drawable.ic_nav_favorites};
         for(int n=0;n<names.length;n++){final int index=n;TextView button=app.button(names[n],()->show(index));button.setTextSize(14);button.setGravity(Gravity.CENTER_VERTICAL);android.graphics.drawable.Drawable icon=app.getDrawable(icons[n]).mutate();icon.setTint(app.MUTED);button.setCompoundDrawablesWithIntrinsicBounds(icon,null,null,null);button.setCompoundDrawablePadding(app.dp(12));button.setId(View.generateViewId());button.setOnFocusChangeListener((v,on)->{if(on)show(index);});button.setOnKeyListener((v,key,e)->{if(e.getAction()!=KeyEvent.ACTION_DOWN)return false;if(key==KeyEvent.KEYCODE_DPAD_RIGHT){if(!options.isEmpty())options.get(0).requestFocus();return true;}if(key==KeyEvent.KEYCODE_DPAD_LEFT)return true;return false;});categories.add(button);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.bottomMargin=app.dp(8);left.addView(button,cp);}
         show(0);categories.get(0).post(()->categories.get(0).requestFocus());
     }
@@ -34,6 +34,7 @@ final class SettingsScreen {
                 app.sourceDomainStatus=app.text("StreamingCommunity · "+(app.providerOrigin().isEmpty()?"Verifica in corso":android.net.Uri.parse(app.providerOrigin()).getHost())+(app.sourceIndexWarning?" · ultima copia valida":""),14,app.MINT);content.addView(app.sourceDomainStatus);app.space(content,12);
                 row("Aggiorna domini sorgenti","Verifica gli indirizzi correnti dei cataloghi",()->app.refreshSourceIndex(true,()->Toast.makeText(app,app.sourceIndexWarning?"Uso l’ultima copia valida":"Sorgenti aggiornate",Toast.LENGTH_LONG).show()));content.addView(app.text("Gli indirizzi si aggiornano automaticamente. Se la rete non risponde, conserviamo l’ultima copia valida.",12,app.MUTED));break;
             case 3:
+                row("NicoStream Together · "+(app.together.enabled()?"Attivo":"Disattivato"),"Anteprima: stanze e riproduzione sincronizzata",()->{boolean enable=!app.together.enabled();app.prefs.edit().putBoolean("togetherEnabled",enable).apply();if(!enable)app.together.client.leave();selected=-1;show(index);});
                 boolean authorized=!app.prefs.getString("serverKey","").isEmpty();content.addView(app.text(authorized?"Dispositivo autorizzato":"Dispositivo da autorizzare",14,app.MINT));content.addView(app.text(EngineAccess.SERVER,12,app.MUTED));app.space(content,12);
                 row(authorized?"Modifica chiave di accesso":"Autorizza dispositivo","La chiave resta salvata solo su questo dispositivo",app::editEngineAccess);
                 boolean diagnostics=app.prefs.getBoolean("sharePlaybackDiagnostics",false);
@@ -43,6 +44,7 @@ final class SettingsScreen {
                         selected=-1;show(index);options.get(options.size()-1).requestFocus();
                     });
                 content.addView(app.text("Il server è già configurato. La connessione è automatica all’apertura.",12,app.MUTED));break;
+            case 4: row(app.account.uid()==null?"Accedi o crea un account":app.account.email(),"Account NicoFlix e canali rapidi personali",()->app.accountUI.screen());break;
             default:content.addView(app.title("NicoFlix",30));content.addView(app.text("Versione "+BuildConfig.VERSION_NAME,14,app.MINT));content.addView(app.text("Film, serie e dirette. Pensata per il tuo telecomando.",14,app.MUTED));break;
         }
     }

@@ -12,14 +12,14 @@ final class PlaybackHistory {
     }
     static JSONObject source(JSONObject item)throws JSONException {
         JSONObject out=new JSONObject();
-        for(String k:new String[]{"id","title","url","isLive","addonId","seriesKey","isPlayable","sources","scAction","scTitleId","scEpisodeId","seasonNumber","episodeNumber","episodeName","seriesTitle","art","thumb","backdrop","description","year","tag","isWeb","isPlugin","mime"})
+        for(String k:new String[]{"id","title","url","isLive","addonId","seriesKey","isPlayable","sources","scAction","scTitleId","scEpisodeId","seasonNumber","episodeNumber","episodeName","seriesTitle","art","thumb","backdrop","description","year","tag","isWeb","isPlugin","mime","introIdentity","videoDurationMs"})
             if(item.has(k))out.put(k,item.get(k));
         return out;
     }
     static String key(JSONObject item){if(item==null)return "";if(item.optString("addonId").equals("plugin.video.nikod.toonitalia")&&!item.optString("seriesKey").isEmpty()&&item.optInt("episodeNumber")>0)return "toon:"+item.optString("seriesKey")+":"+item.optInt("seasonNumber")+":"+item.optInt("episodeNumber");return item.optLong("scEpisodeId")>0?"sc:"+item.optLong("scTitleId")+":"+item.optLong("scEpisodeId"):item.optString("id",item.optString("url"));}
     static String group(JSONObject item){if(item.optString("addonId").equals("plugin.video.nikod.toonitalia")&&!item.optString("seriesKey").isEmpty()&&item.optInt("episodeNumber")>0)return "toon:"+item.optString("seriesKey");return item.optLong("scTitleId")>0?"sc:"+item.optLong("scTitleId"):key(item);}
     static JSONArray update(JSONArray before,JSONObject item,long position,long duration,boolean ended,long now)throws JSONException {
-        JSONObject safe=source(item);boolean done=ended||(duration>0&&duration-position<30000);
+        JSONObject safe=source(item);if(duration>0)safe.put("videoDurationMs",duration);boolean done=ended||(duration>0&&duration-position<30000);
         JSONObject entry=new JSONObject().put("source",safe).put("position",normalize(position,duration)).put("duration",Math.max(0,duration)).put("completed",done).put("updated",now);
         JSONArray out=new JSONArray().put(entry);
         for(int i=0;i<before.length()&&out.length()<12;i++){JSONObject old=before.optJSONObject(i);if(old!=null&&!key(old.getJSONObject("source")).equals(key(safe)))out.put(old);}

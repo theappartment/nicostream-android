@@ -83,3 +83,14 @@ Recognition runs off the UI thread, is serialized and deduplicated per image URL
 The search screen keeps text input, local history and up to eight text suggestions in the left half; the right half contains actual title cards with artwork. Local Home/favorite metadata is available immediately. StreamingCommunity metadata autocomplete starts after 550 ms and at least two characters, with one request in flight and stale responses discarded. Typing never launches ToonItalia/Kodi jobs. Explicit Search combines StreamingCommunity and ToonItalia and updates the same right-hand grid, with cancellation and partial-provider error messages.
 
 The latest twelve submitted/chosen queries persist in device-private preferences, with case/diacritic deduplication, long-press removal and clear-all. Up to sixty public title/label records supplement suggestions; no cookies, headers or signed playback URLs are cached with them. Query and result state survives opening a title and returning within the activity. TV navigation treats the two columns separately and preserves caret movement in the input.
+
+### Canali rapidi personali
+
+Apri **Impostazioni → Account NicoFlix** per accedere con il tuo account, poi
+**Dirette → Canali rapidi → Gestisci** per aggiungere, modificare, ordinare o
+rimuovere i canali HTTPS. Senza accesso, la sezione dei canali rapidi è nascosta.
+La lista è privata per account, cifrata e salvata solo su questo dispositivo:
+non si trasferisce automaticamente su Mac o altri dispositivi Android.
+La voce Dirette è dopo Serie TV; nei giorni del palinsesto trovi Italiano per primo.
+
+Su Android TV, giorni, lingue e singoli programmi sono card in griglia come nella Home, navigabili con il telecomando.
