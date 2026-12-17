@@ -108,3 +108,9 @@ Il comando dal player invia il minuto corrente; il telefono va in pausa soltanto
 Accedi con lo stesso account verificato usato su Mac/iPhone/iPad. I progressi StreamingCommunity, i completamenti e le rimozioni dalla riga Continua a guardare si aggiornano in background. La cronologia senza account resta separata: puoi importarla da **Impostazioni → Account NicoFlix → Importa cronologia da questo dispositivo**. Gli altri addon restano locali e i preferiti Android non vengono sincronizzati da questa funzione. Non occorrono nuovi servizi sul VPS.
 
 I test Java usano il fixture Apple in `tests/resources/continuing.json`. Il test Firestore locale richiede esplicitamente `NICOFLIX_FIREBASE_EMULATOR=1` e gli emulatori sulle porte 18080/19099; normalmente viene escluso. Non impostare quella variabile per le build di produzione/CI.
+
+## Profili sul televisore (0.13.5)
+
+In **Impostazioni → Account NicoFlix → Aggiungi profilo** puoi salvare altri account su questo dispositivo. Su Android TV, all’avvio compare **Chi guarda?** se esistono più profili salvati; con uno solo l’accesso è automatico. Le card supportano D-pad e OK. **Cambia profilo** consente di scegliere anche dalle impostazioni. Si tratta di account distinti, non di sottoprofili dello stesso account.
+
+I refresh token e le etichette dei profili sono cifrati con Android Keystore; le password non vengono conservate. **Continua senza account** conserva le sessioni per il prossimo avvio; **Esci dall’account** rimuove dal dispositivo soltanto il profilo attivo. Ogni account mantiene la propria cache di cronologia e i propri canali rapidi.

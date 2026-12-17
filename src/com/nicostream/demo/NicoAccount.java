@@ -8,7 +8,7 @@ import java.util.concurrent.*;
 final class NicoAccount {
     interface Result {void done(String error);}
     private final Handler main=new Handler(Looper.getMainLooper());private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private final FirebaseAccountSession session;private final Runnable changed;private volatile FirebaseAccountSession.Identity identity;private volatile long epoch=0;boolean busy;private long refreshedAt;
+    private final FirebaseAccountSession session;private final Runnable changed;private volatile FirebaseAccountSession.Identity identity;private volatile long epoch=0;boolean busy;private long refreshedAt;private volatile List<FirebaseAccountSession.Profile> profiles=Collections.emptyList();
     NicoAccount(MainActivity app,PrivateStore store,Runnable changed) {
         this.changed=changed;String apiKey="";try{JSONObject config=new JSONObject(app.read(app.getAssets().open("firebase-config.json")));apiKey=config.getString("apiKey");}catch(Exception ignored){}
         session=new FirebaseAccountSession(store,NicoAccount::request,apiKey);
@@ -16,6 +16,10 @@ final class NicoAccount {
     String uid(){FirebaseAccountSession.Identity current=identity;return current==null?null:current.uid;}
     String libraryToken(String expectedUID)throws Exception {if(!verified()||!expectedUID.equals(uid()))throw new Exception("Sessione account non valida");return session.libraryBearer(expectedUID);}
     String socialToken()throws Exception {if(!verified())throw new Exception("Sessione account non valida");return session.bearer();}
+    List<FirebaseAccountSession.Profile> profiles(){return profiles;}
+    void loadProfiles(Result result){worker.execute(()->{try{List<FirebaseAccountSession.Profile> values=session.profiles();main.post(()->{profiles=values;result.done(null);});}catch(Exception e){main.post(()->result.done("Impossibile leggere i profili salvati"));}});}
+    void select(String uid,Result result){if(busy){result.done("Accesso già in corso");return;}identity=null;changed.run();run(()->session.select(uid),result);}
+    void guest(Result result){if(busy){result.done("Accesso già in corso");return;}epoch++;identity=null;changed.run();worker.execute(()->{String error=null;try{session.suspend();}catch(Exception e){error="Impossibile chiudere la sessione";}String value=error;main.post(()->result.done(value));});}
     String email(){FirebaseAccountSession.Identity current=identity;return current==null?"":current.email;}
     boolean verified(){FirebaseAccountSession.Identity current=identity;return current!=null&&current.verified;}
     void restore(Result result){run(()->session.restore(),result);}
@@ -24,9 +28,9 @@ final class NicoAccount {
     interface Task {FirebaseAccountSession.Identity execute()throws Exception;}
     private void run(Task task,Result result){
         if(busy){result.done("Accesso già in corso");return;}busy=true;long request=++epoch;
-        worker.execute(()->{try{FirebaseAccountSession.Identity value=task.execute();main.post(()->{if(epoch!=request)return;busy=false;identity=value;refreshedAt=android.os.SystemClock.elapsedRealtime();changed.run();result.done(null);});}catch(Exception e){main.post(()->{if(epoch!=request)return;busy=false;String detail=e.getMessage()==null?"":e.getMessage();if(detail.contains("INVALID_REFRESH_TOKEN")||detail.contains("USER_DISABLED")||detail.contains("USER_NOT_FOUND")||detail.contains("TOKEN_EXPIRED")||detail.contains("Sessione account")){identity=null;worker.execute(()->{try{session.logout();}catch(Exception ignored){}});changed.run();}result.done(explain(e));});}});
+        worker.execute(()->{try{FirebaseAccountSession.Identity value=task.execute();List<FirebaseAccountSession.Profile> saved=session.profiles();main.post(()->{if(epoch!=request)return;busy=false;identity=value;profiles=saved;refreshedAt=android.os.SystemClock.elapsedRealtime();changed.run();result.done(null);});}catch(Exception e){main.post(()->{if(epoch!=request)return;busy=false;String detail=e.getMessage()==null?"":e.getMessage();if(detail.contains("INVALID_REFRESH_TOKEN")||detail.contains("USER_DISABLED")||detail.contains("USER_NOT_FOUND")||detail.contains("TOKEN_EXPIRED")||detail.contains("Sessione account")){identity=null;worker.execute(()->{try{session.suspend();}catch(Exception ignored){}});changed.run();}result.done(explain(e));});}});
     }
-    void logout(Result result){epoch++;busy=false;identity=null;changed.run();worker.execute(()->{String error=null;try{session.logout();}catch(Exception e){error="Non è stato possibile rimuovere la sessione salvata";}final String message=error;main.post(()->result.done(message));});}
+    void logout(Result result){if(busy){result.done("Accesso già in corso");return;}epoch++;busy=false;identity=null;changed.run();worker.execute(()->{String error=null;try{session.logout();}catch(Exception e){error="Non è stato possibile rimuovere la sessione salvata";}final String message=error;main.post(()->loadProfiles(e->result.done(message==null?e:message)));});}
     void verify(Result result){worker.execute(()->{String error=null;try{session.verifyEmail();}catch(Exception e){error=explain(e);}final String value=error;main.post(()->result.done(value));});}
     void reset(String email,Result result){worker.execute(()->{String error=null;try{session.reset(email);}catch(Exception e){error=explain(e);}final String value=error;main.post(()->result.done(value));});}
     void close(){epoch++;worker.shutdownNow();}

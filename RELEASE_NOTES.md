@@ -1,12 +1,10 @@
-NicoFlix Android / Android TV 0.13.4 · Continua a guardare sincronizzato
+NicoFlix Android / Android TV 0.13.5 · Chi guarda?
 
-- Film ed episodi StreamingCommunity condividono il progresso con Mac, iPhone, iPad e gli altri dispositivi Android collegati allo stesso account verificato.
-- Aggiornamento in background entrando in Home/Preferiti, tornando nell’app e periodicamente durante l’utilizzo. Pausa, chiusura e fine video richiedono l’invio immediato.
-- Rimozioni da Continua a guardare condivise per titolo/serie, senza cancellare il punto di ripresa e senza far ricomparire titoli per un aggiornamento tardivo.
-- Cache offline e cronologia separate per account, rinnovo del token e gestione dei conflitti fra dispositivi.
-- Copertine recuperate localmente per ID e indirizzi watch ricostruiti con il dominio corrente della sorgente.
-- In Impostazioni → Account NicoFlix: stato, Sincronizza ora e Importa cronologia da questo dispositivo. La vecchia cronologia senza account viene importata soltanto su richiesta.
+- Su Android TV, all’avvio compare “Chi guarda?” quando sul dispositivo sono salvati più profili NicoFlix. Con un solo profilo l’accesso è automatico.
+- Card selezionabili con il telecomando, primo profilo già a fuoco, avatar con iniziale e nome/email.
+- Impostazioni → Account NicoFlix: Cambia profilo e Aggiungi profilo. Accedi una volta con ciascun account da salvare sulla TV.
+- Ogni profilo usa il proprio account e mantiene separati Continua a guardare, canali rapidi e dati personali. I progressi StreamingCommunity si sincronizzano con Mac/iOS usando lo stesso account verificato.
+- Sessioni salvate cifrate nel Keystore Android; nessuna password conservata. Continua senza account mantiene disponibili i profili, mentre Esci dall’account rimuove il profilo attivo dal dispositivo.
+- Migrazione automatica dell’accesso già salvato nelle versioni precedenti.
 
-Accedere con lo stesso account e verificare l’email. Supporto iniziale a StreamingCommunity on demand; altri addon e dirette restano locali. Questa modifica riguarda Continua a guardare, non la sincronizzazione dei preferiti Android. Mantiene Guarda su… e il ricevitore per iPhone/iPad introdotti nella 0.13.3.
-
-Android 8 o successivo; firma ufficiale invariata. Verifiche automatiche contro Firebase locale, compatibilità del codec Apple e prove su emulatori. La prova completa fra dispositivi fisici e account di produzione resta da eseguire.
+Firma ufficiale invariata, Android 8 o successivo. Verifiche automatiche su sessioni multiple e isolamento degli account; test sull’emulatore Android TV con D-pad e OK. Nessun aggiornamento del VPS o dei client Apple necessario. La prova su TV fisica con account reali resta da eseguire.
