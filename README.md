@@ -101,3 +101,10 @@ Su Android TV, giorni, lingue e singoli programmi sono card in griglia come nell
 Da NicoFlix Light su iPhone/iPad (build 26 o successiva), premi **Guarda su…** e scegli la nostra app Android TV. Prima associa il telefono tramite il QR in **Impostazioni → Connessione → Guarda sulla TV · Telecomando**. Telefono e TV devono essere sulla stessa rete Wi-Fi, con NicoFlix aperta e la TV già autorizzata al catalogo.
 
 Il comando dal player invia il minuto corrente; il telefono va in pausa soltanto dopo la conferma del destinatario. Supporto iniziale a StreamingCommunity on demand, fuori da Together. Le chiavi individuali sono cifrate nel Keystore Android e revocabili dalle impostazioni. Non richiede Chromecast, VPN o un nuovo servizio VPS. Il trasferimento completo di un video reale fra dispositivi fisici resta da verificare; sono stati verificati protocollo, UI e comandi del ricevitore su emulatore.
+
+
+## Continua a guardare condiviso (0.13.4)
+
+Accedi con lo stesso account verificato usato su Mac/iPhone/iPad. I progressi StreamingCommunity, i completamenti e le rimozioni dalla riga Continua a guardare si aggiornano in background. La cronologia senza account resta separata: puoi importarla da **Impostazioni → Account NicoFlix → Importa cronologia da questo dispositivo**. Gli altri addon restano locali e i preferiti Android non vengono sincronizzati da questa funzione. Non occorrono nuovi servizi sul VPS.
+
+I test Java usano il fixture Apple in `tests/resources/continuing.json`. Il test Firestore locale richiede esplicitamente `NICOFLIX_FIREBASE_EMULATOR=1` e gli emulatori sulle porte 18080/19099; normalmente viene escluso. Non impostare quella variabile per le build di produzione/CI.

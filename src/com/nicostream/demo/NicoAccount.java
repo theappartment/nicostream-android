@@ -14,6 +14,7 @@ final class NicoAccount {
         session=new FirebaseAccountSession(store,NicoAccount::request,apiKey);
     }
     String uid(){FirebaseAccountSession.Identity current=identity;return current==null?null:current.uid;}
+    String libraryToken(String expectedUID)throws Exception {if(!verified()||!expectedUID.equals(uid()))throw new Exception("Sessione account non valida");return session.libraryBearer(expectedUID);}
     String socialToken()throws Exception {if(!verified())throw new Exception("Sessione account non valida");return session.bearer();}
     String email(){FirebaseAccountSession.Identity current=identity;return current==null?"":current.email;}
     boolean verified(){FirebaseAccountSession.Identity current=identity;return current!=null&&current.verified;}

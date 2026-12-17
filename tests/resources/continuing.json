@@ -1,0 +1,114 @@
+{
+  "progress" : {
+    "documentID" : "461bb9074ae505bc81edce10df6ab442403d1fb65b07fed949440e2abed154f5",
+    "fields" : {
+      "changedAt" : {
+        "doubleValue" : 10
+      },
+      "completed" : {
+        "booleanValue" : false
+      },
+      "deleted" : {
+        "booleanValue" : false
+      },
+      "duration" : {
+        "doubleValue" : 2800
+      },
+      "episode" : {
+        "integerValue" : "2"
+      },
+      "episodeID" : {
+        "integerValue" : "55"
+      },
+      "imdbID" : {
+        "stringValue" : "tt1234567"
+      },
+      "kind" : {
+        "stringValue" : "progress"
+      },
+      "position" : {
+        "doubleValue" : 450
+      },
+      "season" : {
+        "integerValue" : "1"
+      },
+      "seriesTitle" : {
+        "stringValue" : "Serie"
+      },
+      "tag" : {
+        "stringValue" : "SERIE TV"
+      },
+      "title" : {
+        "stringValue" : "S1 E2 · Puntata"
+      },
+      "titleID" : {
+        "integerValue" : "12"
+      },
+      "tmdbID" : {
+        "integerValue" : "456"
+      },
+      "tvdbID" : {
+        "integerValue" : "123"
+      },
+      "year" : {
+        "stringValue" : "2026"
+      }
+    }
+  },
+  "visibility" : {
+    "documentID" : "891cb8928d7c945a197ecf6b3b30b2082885935282bd16b859495b211fb65854",
+    "fields" : {
+      "changedAt" : {
+        "doubleValue" : 40
+      },
+      "completed" : {
+        "booleanValue" : false
+      },
+      "deleted" : {
+        "booleanValue" : true
+      },
+      "duration" : {
+        "doubleValue" : 0
+      },
+      "episode" : {
+        "integerValue" : "0"
+      },
+      "episodeID" : {
+        "integerValue" : "0"
+      },
+      "imdbID" : {
+        "stringValue" : "tt1234567"
+      },
+      "kind" : {
+        "stringValue" : "visibility"
+      },
+      "position" : {
+        "doubleValue" : 0
+      },
+      "season" : {
+        "integerValue" : "0"
+      },
+      "seriesTitle" : {
+        "stringValue" : "Serie"
+      },
+      "tag" : {
+        "stringValue" : "SERIE TV"
+      },
+      "title" : {
+        "stringValue" : "S1 E2 · Puntata"
+      },
+      "titleID" : {
+        "integerValue" : "12"
+      },
+      "tmdbID" : {
+        "integerValue" : "456"
+      },
+      "tvdbID" : {
+        "integerValue" : "123"
+      },
+      "year" : {
+        "stringValue" : "2026"
+      }
+    }
+  }
+}

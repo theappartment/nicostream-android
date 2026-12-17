@@ -16,7 +16,7 @@ final class PlaybackHistory {
             if(item.has(k))out.put(k,item.get(k));
         return out;
     }
-    static String key(JSONObject item){if(item==null)return "";if(item.optString("addonId").equals("plugin.video.nikod.toonitalia")&&!item.optString("seriesKey").isEmpty()&&item.optInt("episodeNumber")>0)return "toon:"+item.optString("seriesKey")+":"+item.optInt("seasonNumber")+":"+item.optInt("episodeNumber");return item.optLong("scEpisodeId")>0?"sc:"+item.optLong("scTitleId")+":"+item.optLong("scEpisodeId"):item.optString("id",item.optString("url"));}
+    static String key(JSONObject item){if(item==null)return "";if(item.optString("addonId").equals("plugin.video.nikod.toonitalia")&&!item.optString("seriesKey").isEmpty()&&item.optInt("episodeNumber")>0)return "toon:"+item.optString("seriesKey")+":"+item.optInt("seasonNumber")+":"+item.optInt("episodeNumber");return item.optLong("scTitleId")>0?"sc:"+item.optLong("scTitleId")+":"+Math.max(0,item.optLong("scEpisodeId")):item.optString("id",item.optString("url"));}
     static String group(JSONObject item){if(item.optString("addonId").equals("plugin.video.nikod.toonitalia")&&!item.optString("seriesKey").isEmpty()&&item.optInt("episodeNumber")>0)return "toon:"+item.optString("seriesKey");return item.optLong("scTitleId")>0?"sc:"+item.optLong("scTitleId"):key(item);}
     static JSONArray update(JSONArray before,JSONObject item,long position,long duration,boolean ended,long now)throws JSONException {
         JSONObject safe=source(item);if(duration>0)safe.put("videoDurationMs",duration);boolean done=ended||(duration>0&&duration-position<30000);

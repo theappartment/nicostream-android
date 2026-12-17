@@ -1,11 +1,12 @@
-NicoFlix Android / Android TV 0.13.3 · Guarda sulla TV
+NicoFlix Android / Android TV 0.13.4 · Continua a guardare sincronizzato
 
-- Nuovo ricevitore locale per il tasto “Guarda su…” di NicoFlix Light su iPhone/iPad.
-- Associazione da Impostazioni → Connessione → Guarda sulla TV · Telecomando, tramite QR temporaneo monouso.
-- Collegamento cifrato, chiavi individuali revocabili e risoluzione del video con l’accesso della TV.
-- Ripresa dal minuto inviato dal player iOS e conferma della disponibilità del video.
-- Dal telefono: play/pausa, seek, volume, prossimo episodio e salto dei segmenti quando disponibili.
+- Film ed episodi StreamingCommunity condividono il progresso con Mac, iPhone, iPad e gli altri dispositivi Android collegati allo stesso account verificato.
+- Aggiornamento in background entrando in Home/Preferiti, tornando nell’app e periodicamente durante l’utilizzo. Pausa, chiusura e fine video richiedono l’invio immediato.
+- Rimozioni da Continua a guardare condivise per titolo/serie, senza cancellare il punto di ripresa e senza far ricomparire titoli per un aggiornamento tardivo.
+- Cache offline e cronologia separate per account, rinnovo del token e gestione dei conflitti fra dispositivi.
+- Copertine recuperate localmente per ID e indirizzi watch ricostruiti con il dominio corrente della sorgente.
+- In Impostazioni → Account NicoFlix: stato, Sincronizza ora e Importa cronologia da questo dispositivo. La vecchia cronologia senza account viene importata soltanto su richiesta.
 
-Richiede NicoFlix Light iOS 0.1.0 build 26, stessa rete Wi-Fi e app aperta sulla TV. Compatibilità iniziale: StreamingCommunity on demand; trasferimento escluso durante Together e per le dirette. Android 8 o successivo, firma ufficiale invariata.
+Accedere con lo stesso account e verificare l’email. Supporto iniziale a StreamingCommunity on demand; altri addon e dirette restano locali. Questa modifica riguarda Continua a guardare, non la sincronizzazione dei preferiti Android. Mantiene Guarda su… e il ricevitore per iPhone/iPad introdotti nella 0.13.3.
 
-Verificati 97 test Java, interoperabilità TLS con Apple e 14 verifiche del ricevitore sull’emulatore Android TV. Nessuna installazione o verifica della nuova funzione sulla TV fisica dichiarata.
+Android 8 o successivo; firma ufficiale invariata. Verifiche automatiche contro Firebase locale, compatibilità del codec Apple e prove su emulatori. La prova completa fra dispositivi fisici e account di produzione resta da eseguire.
