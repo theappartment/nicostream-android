@@ -81,7 +81,7 @@ public class MainActivity extends Activity {
     TextView status,clock,pauseButton,sourceDomainStatus;
     ExoPlayer player;
     TogetherUI together;
-    NicoAccount account; NicoAccountUI accountUI; LiveDirectoryUI liveDirectory;
+    NicoAccount account; NicoAccountUI accountUI; LiveDirectoryUI liveDirectory; SocialClient social;
     IntroSkipSession introSkip;
     TextView skipSegmentButton;
     boolean episodeCompleted;
@@ -96,6 +96,7 @@ public class MainActivity extends Activity {
     volatile long heroEnrichmentGeneration;
     final Map<String,JSONObject> heroRecordCache=new ConcurrentHashMap<>();
     final Set<String> heroLookups=Collections.newSetFromMap(new ConcurrentHashMap<String,Boolean>());
+    RemoteTV remoteTV;
     AppUpdates updates;
     SeekBar seek;
     volatile String currentJob="";
@@ -124,10 +125,12 @@ public class MainActivity extends Activity {
         prefs=getSharedPreferences("nico",0);homeTrailerAudio=prefs.getBoolean("homeTrailerAudio",true);posterBadges=new PosterBadges();toonArtwork=new ToonArtwork(this);doomsday=new DoomsdayCollection(this);
         together=new TogetherUI(this);
         PrivateStore privateStore=new DevicePrivateStore(this);
-        account=new NicoAccount(this,privateStore,()->{if(!alive)return;if(accountUI!=null)accountUI.changed();if(liveDirectory!=null)liveDirectory.changed();});
+        remoteTV=new RemoteTV(this,privateStore);
+        account=new NicoAccount(this,privateStore,()->{if(!alive)return;if(accountUI!=null)accountUI.changed();if(liveDirectory!=null)liveDirectory.changed();if(social!=null)social.changed();});
         accountUI=new NicoAccountUI(this);
         liveDirectory=new LiveDirectoryUI(this,new PersonalLiveChannels(privateStore,()->account.uid()));
-        account.restore(error->{});
+        social=new SocialClient(this,privateStore);
+        account.restore(error->{social.changed();if(getIntent().hasExtra("socialNotificationID")){social.pendingNotification=getIntent().getStringExtra("socialNotificationID");social.refresh(true);}});
         updates=new AppUpdates(this,()->screen.equals("home")&&section.equals("Scopri")&&currentJob.isEmpty());
         if(getIntent().getBooleanExtra("import_engine_setup",false)){
             File setup=new File(getExternalFilesDir(null),"engine-setup.json");
@@ -186,7 +189,7 @@ public class MainActivity extends Activity {
         automaticEpisode=null;
         if(browser!=null){try{ServiceWorkerController.getInstance().setServiceWorkerClient(null);}catch(RuntimeException ignored){}browser.stopLoading();browser.destroy();browser=null;}
         if(webCustomCallback!=null){webCustomCallback.onCustomViewHidden();webCustomCallback=null;}webCustomView=null;
-        if(player!=null){player.release();player=null;}
+        if(player!=null){if(social!=null)social.finish(false);player.release();player=null;}
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         transport=null;root=col();root.setBackgroundColor(BG);root.setPadding(dp(26),dp(18),dp(26),dp(12));setContentView(root);
     }
@@ -223,6 +226,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(42));p.setMargins(0,0,dp(6),0);nav.addView(b,p);
         }
         menu.addView(nav);root.addView(menu);space(root,8);
+        if(social!=null&&social.enabled()&&account.verified())nav.addView(button("Notifiche"+(social.unread>0?" · "+social.unread:""),()->social.screen(true)));
     }
     void home(){
         if(section.equals("Cerca")&&searchLastResults!=null){searchCatalog(searchLastQuery,searchLastResults);return;}
@@ -1005,6 +1009,7 @@ public class MainActivity extends Activity {
     JSONArray playbackHistory(){try{return new JSONArray(prefs.getString("playbackHistory","[]"));}catch(Exception e){return new JSONArray();}}
     long resumePosition(JSONObject source){if(source==null)return 0;JSONObject entry=PlaybackHistory.find(playbackHistory(),source);return entry==null||entry.optBoolean("completed")?0:entry.optLong("position");}
     void savePlayback(boolean durable){
+        if(social!=null&&player!=null&&player.getPlaybackState()==Player.STATE_ENDED)social.finish(true);
         if(player==null||playingSource==null||playingSource.optBoolean("isLive")||!playingStarted||player.getDuration()<=0||player.isCurrentMediaItemLive())return;
         try{JSONArray updated=PlaybackHistory.update(playbackHistory(),playingSource,player.getCurrentPosition(),player.getDuration(),episodeCompleted||player.getPlaybackState()==Player.STATE_ENDED,System.currentTimeMillis());Set<String> hidden=new java.util.HashSet<>(prefs.getStringSet("hiddenContinueGroups",java.util.Collections.emptySet()));hidden.remove(PlaybackHistory.group(playingSource));android.content.SharedPreferences.Editor edit=prefs.edit().putString("playbackHistory",updated.toString()).putStringSet("hiddenContinueGroups",hidden);if(durable)edit.commit();else edit.apply();lastProgressSave=System.currentTimeMillis();}catch(Exception ignored){}
     }
@@ -1475,7 +1480,8 @@ public class MainActivity extends Activity {
             .setPositiveButton("Esci",(dialog,which)->finish()).show();
     }
     @Override public void onBackPressed(){if(marvelDetail&&(seriesScreen!=null||screen.equals("details"))){marvelDetail=false;showMarvelGuide();return;}if(screen.equals("search")&&marvelSearch){cancelSearch();marvelSearch=false;showMarvelGuide();return;}if(screen.equals("search")){cancelSearch();section=searchBackSection;catalogTitle=searchBackTitle;items=searchBackItems;home();}else if(screen.equals("web")){if(automaticEpisode!=null){automaticEpisode=null;home();}else if(webCustomView!=null)closeWebFullscreen();else if(browser!=null&&browser.canGoBack())browser.goBack();else home();}else if(screen.equals("loading")){cancelJob();home();}else if(screen.equals("player")){if(selected!=null&&(selected.optBoolean("localBrowserSession")||selected.optBoolean("personalLive")||selected.optString("addonId").equals("plugin.video.nikod.toonitalia")||selected.optString("addonId").equals("plugin.video.nikod.programfeed")))home();else details(selected);}else if(!screen.equals("home")){home();}else if(section.equals("Scopri")){backFromDiscover();}else if(!history.isEmpty()){previous();}else{section="Scopri";discoverScrollY=0;focusItem="";home();}}
-    @Override protected void onPause(){main.removeCallbacks(sourceIndexPoll);if(liveRecovery!=null&&(liveRecovery.pending||screen.equals("loading"))){cancelJob();home();}if(opening!=null&&opening.visible())opening.dismiss();main.removeCallbacks(programHomeRefresh);if(seriesScreen!=null)seriesScreen.setActive(false);if(heroCarousel!=null)heroCarousel.setActive(false);savePlayback(true);super.onPause();if(player!=null)player.pause();if(browser!=null)browser.onPause();}
-    @Override protected void onResume(){super.onResume();if(account!=null)account.maybeRefresh();main.removeCallbacks(sourceIndexPoll);main.post(sourceIndexPoll);main.removeCallbacks(programHomeRefresh);main.post(programHomeRefresh);if(seriesScreen!=null)seriesScreen.setActive(true);if(updates!=null)updates.onResume();if(heroCarousel!=null)heroCarousel.setActive(opening==null||!opening.visible());if(browser!=null)browser.onResume();}
-    @Override protected void onDestroy(){if(account!=null)account.close();if(together!=null)together.close();if(introSkip!=null){introSkip.close();introSkip=null;}if(toonArtwork!=null)toonArtwork.close();if(seriesScreen!=null){seriesScreen.close();seriesScreen=null;}if(searchScreen!=null){searchScreen.close();searchScreen=null;}if(posterBadges!=null)posterBadges.close();if(updates!=null)updates.close();if(heroCarousel!=null){heroCarousel.dispose();heroCarousel=null;}savePlayback(true);alive=false;cancelJob();if(browser!=null){try{ServiceWorkerController.getInstance().setServiceWorkerClient(null);}catch(RuntimeException ignored){}browser.destroy();browser=null;}if(player!=null){player.release();player=null;}main.removeCallbacksAndMessages(null);worker.shutdown();diagnosticsWorker.shutdownNow();artworkWorker.shutdownNow();artworkCache.evictAll();super.onDestroy();}
+    @Override protected void onPause(){if(remoteTV!=null)remoteTV.suspend();main.removeCallbacks(sourceIndexPoll);if(liveRecovery!=null&&(liveRecovery.pending||screen.equals("loading"))){cancelJob();home();}if(opening!=null&&opening.visible())opening.dismiss();main.removeCallbacks(programHomeRefresh);if(seriesScreen!=null)seriesScreen.setActive(false);if(heroCarousel!=null)heroCarousel.setActive(false);savePlayback(true);super.onPause();if(player!=null)player.pause();if(browser!=null)browser.onPause();}
+    @Override protected void onResume(){super.onResume();if(remoteTV!=null)remoteTV.resume();if(account!=null)account.maybeRefresh();main.removeCallbacks(sourceIndexPoll);main.post(sourceIndexPoll);main.removeCallbacks(programHomeRefresh);main.post(programHomeRefresh);if(seriesScreen!=null)seriesScreen.setActive(true);if(updates!=null)updates.onResume();if(heroCarousel!=null)heroCarousel.setActive(opening==null||!opening.visible());if(browser!=null)browser.onResume();}
+    @Override protected void onNewIntent(android.content.Intent intent){super.onNewIntent(intent);setIntent(intent);if(social!=null&&intent.hasExtra("socialNotificationID")){social.pendingNotification=intent.getStringExtra("socialNotificationID");social.refresh(true);}}
+    @Override protected void onDestroy(){if(remoteTV!=null)remoteTV.close();if(social!=null)social.close();if(account!=null)account.close();if(together!=null)together.close();if(introSkip!=null){introSkip.close();introSkip=null;}if(toonArtwork!=null)toonArtwork.close();if(seriesScreen!=null){seriesScreen.close();seriesScreen=null;}if(searchScreen!=null){searchScreen.close();searchScreen=null;}if(posterBadges!=null)posterBadges.close();if(updates!=null)updates.close();if(heroCarousel!=null){heroCarousel.dispose();heroCarousel=null;}savePlayback(true);alive=false;cancelJob();if(browser!=null){try{ServiceWorkerController.getInstance().setServiceWorkerClient(null);}catch(RuntimeException ignored){}browser.destroy();browser=null;}if(player!=null){player.release();player=null;}main.removeCallbacksAndMessages(null);worker.shutdown();diagnosticsWorker.shutdownNow();artworkWorker.shutdownNow();artworkCache.evictAll();super.onDestroy();}
 }

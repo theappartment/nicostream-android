@@ -2,6 +2,7 @@ plugins { id 'com.android.application' version '8.13.1' }
 def appVersion = new Properties()
 file('version.properties').withInputStream { appVersion.load(it) }
 android {
+    packaging { resources { merges += ['META-INF/LICENSE.md', 'META-INF/NOTICE.md'] } }
     buildFeatures { buildConfig true }
     namespace 'com.nicostream.demo'
     compileSdk 35
@@ -27,6 +28,8 @@ android {
     compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
 }
 dependencies {
+    implementation 'org.bouncycastle:bctls-jdk18on:1.87'
+    implementation 'com.google.firebase:firebase-messaging:26.0.3'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'com.google.zxing:core:3.5.3'
     implementation 'com.google.mlkit:text-recognition:16.0.1'

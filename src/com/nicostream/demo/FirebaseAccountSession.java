@@ -5,7 +5,8 @@ final class FirebaseAccountSession {
     interface Transport {JSONObject request(String url,JSONObject body,boolean form,String bearer)throws Exception;}
     static final class Identity {final String uid,email;final boolean verified;Identity(String uid,String email,boolean verified){this.uid=uid;this.email=email;this.verified=verified;}}
     private final PrivateStore store;private final Transport transport;private final String apiKey;
-    private String token="";
+    private volatile String token="";
+    String bearer()throws Exception {if(token.isEmpty())throw new Exception("Sessione account non valida");return token;}
     FirebaseAccountSession(PrivateStore store,Transport transport,String apiKey){this.store=store;this.transport=transport;this.apiKey=apiKey;}
     private Identity lookup(String value,String expected)throws Exception {
         JSONObject response=transport.request("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key="+apiKey,new JSONObject().put("idToken",value),false,"");

@@ -7,5 +7,8 @@
   "messagingSenderId": "959761517109",
   "projectNumber": "959761517109",
   "version": "2",
-  "accountMailEnabled": "true"
+  "accountMailEnabled": "true",
+  "androidAppId": "1:959761517109:android:e110233be425ba09707f7c",
+  "socialEnabled": "true",
+  "pushEnabled": "true"
 }

@@ -25,6 +25,7 @@ final class TogetherUI implements AutoCloseable {
     LinearLayout body(){
         LinearLayout box=app.col();box.setPadding(app.dp(20),app.dp(20),app.dp(20),app.dp(20));box.addView(app.title("🍿 NicoStream Together",28));app.space(box,16);
         if(candidate!=null){String image=candidate.optString("backdrop");if(image.isEmpty())image=candidate.optString("art");if(image.startsWith("https://"))box.addView(app.artwork(image,-1,150));}
+        if(client.host()&&app.social!=null&&app.social.enabled()&&app.account.verified())box.addView(app.button("Invita amici",()->app.social.invite()));
         summary=app.text(client.message,16,app.MINT);box.addView(summary);roster=app.text("",14,app.WHITE);box.addView(roster);
         if(!client.active()){
             EditText nickname=new EditText(app);nickname.setTextColor(app.WHITE);nickname.setHint("Nickname");nickname.setText(app.prefs.getString("togetherNickname","Spettatore TV"));box.addView(nickname);

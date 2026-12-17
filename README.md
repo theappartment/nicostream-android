@@ -94,3 +94,10 @@ non si trasferisce automaticamente su Mac o altri dispositivi Android.
 La voce Dirette è dopo Serie TV; nei giorni del palinsesto trovi Italiano per primo.
 
 Su Android TV, giorni, lingue e singoli programmi sono card in griglia come nella Home, navigabili con il telecomando.
+
+
+## Guarda sulla TV (0.13.3)
+
+Da NicoFlix Light su iPhone/iPad (build 26 o successiva), premi **Guarda su…** e scegli la nostra app Android TV. Prima associa il telefono tramite il QR in **Impostazioni → Connessione → Guarda sulla TV · Telecomando**. Telefono e TV devono essere sulla stessa rete Wi-Fi, con NicoFlix aperta e la TV già autorizzata al catalogo.
+
+Il comando dal player invia il minuto corrente; il telefono va in pausa soltanto dopo la conferma del destinatario. Supporto iniziale a StreamingCommunity on demand, fuori da Together. Le chiavi individuali sono cifrate nel Keystore Android e revocabili dalle impostazioni. Non richiede Chromecast, VPN o un nuovo servizio VPS. Il trasferimento completo di un video reale fra dispositivi fisici resta da verificare; sono stati verificati protocollo, UI e comandi del ricevitore su emulatore.
