@@ -227,7 +227,13 @@ public class MainActivity extends Activity {
             GradientDrawable underline=bg(activeSection.equals(s)?MINT:Color.TRANSPARENT,1);underline.setSize(dp(20),dp(2));b.setCompoundDrawablePadding(dp(7));b.setCompoundDrawablesWithIntrinsicBounds(icon,null,null,underline);b.setContentDescription(s.equals("Scopri")?"Home":s);
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(42));p.setMargins(0,0,dp(6),0);nav.addView(b,p);
         }
-        menu.addView(nav);root.addView(menu);space(root,8);
+        menu.addView(nav);
+        if(accountUI!=null&&accountUI.profiles.television()){
+            LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams profileLayout=new LinearLayout.LayoutParams(dp(140),dp(46));profileLayout.rightMargin=dp(12);header.addView(accountUI.profiles.switcher(),profileLayout);
+            header.addView(menu,new LinearLayout.LayoutParams(0,-2,1));root.addView(header);
+        }else root.addView(menu);
+        space(root,8);
         if(social!=null&&social.enabled()&&account.verified())nav.addView(button("Notifiche"+(social.unread>0?" · "+social.unread:""),()->social.screen(true)));
     }
     void home(){

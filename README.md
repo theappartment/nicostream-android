@@ -111,6 +111,6 @@ I test Java usano il fixture Apple in `tests/resources/continuing.json`. Il test
 
 ## Profili sul televisore (0.13.5)
 
-In **Impostazioni → Account NicoFlix → Aggiungi profilo** puoi salvare altri account su questo dispositivo. Su Android TV, all’avvio compare **Chi guarda?** se esistono più profili salvati; con uno solo l’accesso è automatico. Le card supportano D-pad e OK. **Cambia profilo** consente di scegliere anche dalle impostazioni. Si tratta di account distinti, non di sottoprofili dello stesso account.
+In **Impostazioni → Account NicoFlix → Aggiungi profilo** puoi salvare altri account su questo dispositivo. Su Android TV, all’avvio compare **Chi guarda?** se esistono più profili salvati; con uno solo l’accesso è automatico. La scelta è a tutto schermo con avatar rotondi e le card **Aggiungi account** e **Ospite** nella stessa fila. Le card supportano D-pad e OK. Il selettore fisso **in alto a sinistra** mostra il profilo attivo e apre la scelta con OK; **Cambia profilo** consente di scegliere anche dalle impostazioni. Si tratta di account distinti, non di sottoprofili dello stesso account.
 
 I refresh token e le etichette dei profili sono cifrati con Android Keystore; le password non vengono conservate. **Continua senza account** conserva le sessioni per il prossimo avvio; **Esci dall’account** rimuove dal dispositivo soltanto il profilo attivo. Ogni account mantiene la propria cache di cronologia e i propri canali rapidi.

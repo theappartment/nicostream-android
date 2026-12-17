@@ -14,6 +14,12 @@ final class AccountProfilesUI {
     private Runnable opened=()->{};
     AccountProfilesUI(MainActivity app){this.app=app;}
     boolean television(){return (app.getResources().getConfiguration().uiMode&Configuration.UI_MODE_TYPE_MASK)==Configuration.UI_MODE_TYPE_TELEVISION;}
+    TextView switcher(){
+        String label="Profili";
+        for(FirebaseAccountSession.Profile profile:app.account.profiles())if(profile.uid.equals(app.account.uid())){label=profile.name.isEmpty()?profile.email.split("@")[0]:profile.name;break;}
+        TextView button=app.button(label+" ▾",this::open);button.setTextSize(14);button.setTextColor(app.MINT);button.setSingleLine(true);button.setEllipsize(android.text.TextUtils.TruncateAt.END);button.setPadding(app.dp(12),0,app.dp(12),0);
+        android.graphics.drawable.Drawable icon=app.getDrawable(R.drawable.ic_nav_profile).mutate();icon.setTint(app.MINT);button.setCompoundDrawablePadding(app.dp(8));button.setCompoundDrawablesWithIntrinsicBounds(icon,null,null,null);button.setContentDescription("Cambia profilo, "+label);return button;
+    }
     void launch(boolean fresh,Runnable finished){
         opened=finished;
         app.account.loadProfiles(error->{
@@ -26,24 +32,40 @@ final class AccountProfilesUI {
         });
     }
     void open(){app.account.loadProfiles(error->{if(!app.alive)return;if(error!=null){app.accountUI.message(error);return;}show(false);});}
+    private android.graphics.drawable.Drawable circle(boolean extra){
+        android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();
+        for(boolean focused:new boolean[]{true,false}){
+            android.graphics.drawable.GradientDrawable shape=new android.graphics.drawable.GradientDrawable();shape.setShape(android.graphics.drawable.GradientDrawable.OVAL);shape.setColor(app.PANEL);shape.setStroke(app.dp(focused?3:1),focused?app.MINT:extra?app.MUTED:android.graphics.Color.TRANSPARENT);
+            states.addState(focused?new int[]{android.R.attr.state_focused}:new int[]{},shape);
+        }
+        return states;
+    }
+    private LinearLayout tile(String label,String initial,String detail,boolean extra,boolean guest){
+        LinearLayout tile=app.col();tile.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);tile.setPadding(app.dp(8),app.dp(8),app.dp(8),0);tile.setFocusable(true);tile.setFocusableInTouchMode(true);tile.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);tile.setClickable(true);
+        FrameLayout avatar=new FrameLayout(app);avatar.setBackground(circle(extra));avatar.setDuplicateParentStateEnabled(true);tile.addView(avatar,new LinearLayout.LayoutParams(app.dp(108),app.dp(108)));
+        if(guest){ImageView icon=new ImageView(app);icon.setImageResource(R.drawable.ic_nav_profile);icon.setColorFilter(app.MINT);avatar.addView(icon,new FrameLayout.LayoutParams(app.dp(44),app.dp(44),Gravity.CENTER));}
+        else{TextView mark=app.text(initial,extra?48:42,app.MINT);mark.setGravity(Gravity.CENTER);avatar.addView(mark,new FrameLayout.LayoutParams(-1,-1));}
+        app.space(tile,12);TextView name=app.text(label,17,app.WHITE);name.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(name,new LinearLayout.LayoutParams(-1,app.dp(44)));
+        TextView subtitle=app.text(detail,13,app.MUTED);subtitle.setGravity(Gravity.CENTER);tile.addView(subtitle,new LinearLayout.LayoutParams(-1,app.dp(20)));
+        tile.setOnFocusChangeListener((v,focused)->avatar.animate().scaleX(focused?1.06f:1).scaleY(focused?1.06f:1).setDuration(140).start());return tile;
+    }
+    private void append(LinearLayout row,View tile,List<View> actions){LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(app.dp(148),app.dp(204));layout.setMargins(app.dp(8),0,app.dp(8),0);row.addView(tile,layout);actions.add(tile);}
     void show(boolean startup){
         if(!app.alive)return;
         close();
         if(app.opening!=null)app.opening.dismiss();
         if(app.heroCarousel!=null)app.heroCarousel.setActive(false);
-        LinearLayout body=app.col();body.setPadding(app.dp(24),app.dp(12),app.dp(24),app.dp(20));
-        body.addView(app.text("Scegli il tuo account NicoFlix. Cronologia e consigli restano personali.",16,app.MUTED));
-        HorizontalScrollView scroll=new HorizontalScrollView(app);scroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout row=new LinearLayout(app);row.setPadding(0,app.dp(20),0,app.dp(20));scroll.addView(row);body.addView(scroll);
-        TextView status=app.text("",14,app.MINT);
+        LinearLayout body=app.col();body.setBackgroundColor(app.BG);body.setGravity(Gravity.CENTER_VERTICAL);body.setPadding(app.dp(24),app.dp(24),app.dp(24),app.dp(24));
+        TextView title=app.title("Chi guarda?",36);title.setGravity(Gravity.CENTER);body.addView(title);app.space(body,10);
+        TextView hint=app.text("Scegli il tuo profilo NicoFlix",16,app.MUTED);hint.setGravity(Gravity.CENTER);body.addView(hint);app.space(body,24);
+        HorizontalScrollView scroll=new HorizontalScrollView(app);scroll.setHorizontalScrollBarEnabled(false);scroll.setFillViewport(true);
+        LinearLayout row=new LinearLayout(app);row.setGravity(Gravity.CENTER_HORIZONTAL);row.setPadding(0,app.dp(16),0,app.dp(16));scroll.addView(row,new HorizontalScrollView.LayoutParams(-2,-2));body.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
+        TextView status=app.text("",14,app.MINT);status.setGravity(Gravity.CENTER);status.setMinHeight(app.dp(44));body.addView(status);
         List<View> actions=new ArrayList<>();
         for(FirebaseAccountSession.Profile profile:app.account.profiles()){
-            LinearLayout tile=app.col();tile.setGravity(Gravity.CENTER);tile.setPadding(app.dp(16),app.dp(20),app.dp(16),app.dp(20));tile.setBackground(app.focus());tile.setFocusable(true);tile.setFocusableInTouchMode(true);tile.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);tile.setClickable(true);
-            TextView avatar=app.text(profile.label().isEmpty()?"?":profile.label().substring(0,1).toUpperCase(Locale.ROOT),38,app.MINT);avatar.setGravity(Gravity.CENTER);tile.addView(avatar,new LinearLayout.LayoutParams(-1,app.dp(64)));
-            TextView name=app.text(profile.label(),17,app.WHITE);name.setGravity(Gravity.CENTER);name.setMaxLines(2);tile.addView(name,new LinearLayout.LayoutParams(-1,app.dp(48)));
-            TextView detail=app.text(profile.uid.equals(app.account.uid())?"In uso":"Accedi",13,app.MUTED);detail.setGravity(Gravity.CENTER);tile.addView(detail);
-            tile.setContentDescription(profile.label()+", profilo NicoFlix");
-            LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(app.dp(190),app.dp(184));layout.rightMargin=app.dp(16);row.addView(tile,layout);actions.add(tile);
+            String label=profile.label(),initial=label.isEmpty()?"?":label.substring(0,label.offsetByCodePoints(0,1)).toUpperCase(Locale.ROOT);
+            LinearLayout tile=tile(label,initial,profile.uid.equals(app.account.uid())?"In uso":"",false,false);
+            tile.setContentDescription(profile.label()+", profilo NicoFlix");append(row,tile,actions);
             tile.setOnClickListener(v->{
                 if(app.account.busy)return;
                 status.setText("Accesso a "+profile.label()+"…");for(View action:actions)action.setEnabled(false);
@@ -51,12 +73,15 @@ final class AccountProfilesUI {
                 app.account.select(profile.uid,error->{if(!app.alive)return;if(error!=null){status.setText(error+". Riprova o aggiungi di nuovo questo profilo.");for(View action:actions)action.setEnabled(true);tile.requestFocus();return;}close();openHome();if(startup)opened.run();});
             });
         }
-        body.addView(status);
-        TextView add=app.button("+ Aggiungi profilo",()->{if(app.account.busy)return;close();app.accountUI.login(false,()->show(startup),()->{openHome();if(startup)opened.run();});});body.addView(add);actions.add(add);
-        TextView guest=app.button("Continua senza account",()->{if(app.account.busy)return;for(View action:actions)action.setEnabled(false);if(app.together.client.active())app.together.client.leave();app.account.guest(error->{if(!app.alive)return;if(error!=null){status.setText(error);for(View action:actions)action.setEnabled(true);return;}close();openHome();if(startup)opened.run();});});body.addView(guest);actions.add(guest);
-        AlertDialog current=new AlertDialog.Builder(app).setTitle("Chi guarda?").setView(body).setCancelable(!startup).create();dialog=current;
+        LinearLayout add=tile("Aggiungi account","+","",true,false);add.setContentDescription("Aggiungi account");append(row,add,actions);
+        add.setOnClickListener(v->{if(app.account.busy)return;close();app.accountUI.login(false,()->show(startup),()->{openHome();if(startup)opened.run();});});
+        LinearLayout guest=tile("Ospite","","Senza account",true,true);guest.setContentDescription("Ospite, continua senza account");append(row,guest,actions);
+        guest.setOnClickListener(v->{if(app.account.busy)return;for(View action:actions)action.setEnabled(false);if(app.together.client.active())app.together.client.leave();app.account.guest(error->{if(!app.alive)return;if(error!=null){status.setText(error);for(View action:actions)action.setEnabled(true);return;}close();openHome();if(startup)opened.run();});});
+        AlertDialog current=new AlertDialog.Builder(app).setCancelable(!startup).create();dialog=current;
         current.setOnDismissListener(d->{if(dialog==current)dialog=null;if(app.heroCarousel!=null)app.heroCarousel.setActive(true);});
-        current.setOnShowListener(d->scroll.post(()->{scroll.setFocusable(false);if(!actions.isEmpty())actions.get(0).requestFocus();}));current.show();
+        current.show();
+        android.view.Window window=current.getWindow();window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(app.BG));window.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);window.setLayout(-1,-1);window.setContentView(body);
+        body.post(()->{scroll.setFocusable(false);if(!actions.isEmpty())actions.get(0).requestFocus();});
     }
     private void openHome(){if(app.prefs.getString("serverKey","").isEmpty())app.settings();else{app.section="Scopri";app.home();}}
     void close(){if(dialog!=null){AlertDialog old=dialog;dialog=null;old.dismiss();}}
