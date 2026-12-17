@@ -11,14 +11,29 @@ import java.util.*;
 final class AccountProfilesUI {
     final MainActivity app;
     AlertDialog dialog;
+    private final Map<String,LinearLayout> profileTiles=new HashMap<>();
     private Runnable opened=()->{};
     AccountProfilesUI(MainActivity app){this.app=app;}
     boolean television(){return (app.getResources().getConfiguration().uiMode&Configuration.UI_MODE_TYPE_MASK)==Configuration.UI_MODE_TYPE_TELEVISION;}
-    TextView switcher(){
-        String label="Profili";
-        for(FirebaseAccountSession.Profile profile:app.account.profiles())if(profile.uid.equals(app.account.uid())){label=profile.name.isEmpty()?profile.email.split("@")[0]:profile.name;break;}
-        TextView button=app.button(label+" ▾",this::open);button.setTextSize(14);button.setTextColor(app.MINT);button.setSingleLine(true);button.setEllipsize(android.text.TextUtils.TruncateAt.END);button.setPadding(app.dp(12),0,app.dp(12),0);
-        android.graphics.drawable.Drawable icon=app.getDrawable(R.drawable.ic_nav_profile).mutate();icon.setTint(app.MINT);button.setCompoundDrawablePadding(app.dp(8));button.setCompoundDrawablesWithIntrinsicBounds(icon,null,null,null);button.setContentDescription("Cambia profilo, "+label);return button;
+    private String currentLabel(){for(FirebaseAccountSession.Profile profile:app.account.profiles())if(profile.uid.equals(app.account.uid()))return profile.label();return "Profili";}
+    void labelsChanged(){
+        if(app.root!=null){FrameLayout selector=app.root.findViewWithTag("nico-profile-switcher");if(selector!=null){updateAvatar(selector,currentProfile());selector.setContentDescription("Cambia profilo, "+currentLabel());}}
+        for(FirebaseAccountSession.Profile profile:app.account.profiles()){
+            LinearLayout tile=profileTiles.get(profile.uid);if(tile==null)continue;String label=profile.label();((TextView)tile.findViewWithTag("profile-name")).setText(label);updateAvatar(tile.findViewWithTag("profile-avatar"),profile);tile.setContentDescription(label+", profilo NicoFlix");
+        }
+    }
+    private String initial(String label){return label.isEmpty()?"?":label.substring(0,label.offsetByCodePoints(0,1)).toUpperCase(Locale.ROOT);}
+    private FirebaseAccountSession.Profile currentProfile(){for(FirebaseAccountSession.Profile profile:app.account.profiles())if(profile.uid.equals(app.account.uid()))return profile;return null;}
+    private void updateAvatar(FrameLayout avatar,FirebaseAccountSession.Profile profile){
+        TextView mark=avatar.findViewWithTag("profile-initial");ImageView image=avatar.findViewWithTag("profile-photo");mark.setText(initial(profile==null?"":profile.label()));android.graphics.Bitmap bitmap=null;
+        if(profile!=null&&!profile.photo.isEmpty())try{byte[] bytes=java.util.Base64.getDecoder().decode(profile.photo);android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();bounds.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,bounds);if(bounds.outWidth>0&&bounds.outWidth<=256&&bounds.outHeight>0&&bounds.outHeight<=256)bitmap=android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length);}catch(Exception ignored){}
+        image.setImageBitmap(bitmap);image.setVisibility(bitmap==null?View.GONE:View.VISIBLE);mark.setVisibility(bitmap==null?View.VISIBLE:View.GONE);
+        if(profile==null){mark.setText("");image.setImageResource(R.drawable.ic_nav_profile);image.setColorFilter(app.MINT);image.setScaleType(ImageView.ScaleType.CENTER_INSIDE);image.setPadding(app.dp(9),app.dp(9),app.dp(9),app.dp(9));image.setVisibility(View.VISIBLE);}else{image.clearColorFilter();image.setPadding(0,0,0,0);image.setScaleType(ImageView.ScaleType.CENTER_CROP);}
+    }
+    private void addPhotoView(FrameLayout avatar){ImageView image=new ImageView(app);image.setTag("profile-photo");image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setVisibility(View.GONE);FrameLayout.LayoutParams layout=new FrameLayout.LayoutParams(-1,-1);layout.setMargins(app.dp(3),app.dp(3),app.dp(3),app.dp(3));avatar.addView(image,layout);avatar.setClipToOutline(true);}
+    View switcher(){
+        FrameLayout button=new FrameLayout(app);button.setBackground(circle(false));button.setFocusable(true);button.setFocusableInTouchMode(true);button.setClickable(true);button.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        TextView mark=app.text("",22,app.MINT);mark.setGravity(Gravity.CENTER);mark.setTag("profile-initial");button.addView(mark,new FrameLayout.LayoutParams(-1,-1));addPhotoView(button);updateAvatar(button,currentProfile());button.setContentDescription("Cambia profilo, "+currentLabel());button.setTag("nico-profile-switcher");button.setOnClickListener(v->open());return button;
     }
     void launch(boolean fresh,Runnable finished){
         opened=finished;
@@ -42,10 +57,10 @@ final class AccountProfilesUI {
     }
     private LinearLayout tile(String label,String initial,String detail,boolean extra,boolean guest){
         LinearLayout tile=app.col();tile.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);tile.setPadding(app.dp(8),app.dp(8),app.dp(8),0);tile.setFocusable(true);tile.setFocusableInTouchMode(true);tile.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);tile.setClickable(true);
-        FrameLayout avatar=new FrameLayout(app);avatar.setBackground(circle(extra));avatar.setDuplicateParentStateEnabled(true);tile.addView(avatar,new LinearLayout.LayoutParams(app.dp(108),app.dp(108)));
+        FrameLayout avatar=new FrameLayout(app);avatar.setTag("profile-avatar");avatar.setBackground(circle(extra));avatar.setDuplicateParentStateEnabled(true);tile.addView(avatar,new LinearLayout.LayoutParams(app.dp(108),app.dp(108)));
         if(guest){ImageView icon=new ImageView(app);icon.setImageResource(R.drawable.ic_nav_profile);icon.setColorFilter(app.MINT);avatar.addView(icon,new FrameLayout.LayoutParams(app.dp(44),app.dp(44),Gravity.CENTER));}
-        else{TextView mark=app.text(initial,extra?48:42,app.MINT);mark.setGravity(Gravity.CENTER);avatar.addView(mark,new FrameLayout.LayoutParams(-1,-1));}
-        app.space(tile,12);TextView name=app.text(label,17,app.WHITE);name.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(name,new LinearLayout.LayoutParams(-1,app.dp(44)));
+        else{TextView mark=app.text(initial,extra?48:42,app.MINT);mark.setTag("profile-initial");mark.setGravity(Gravity.CENTER);avatar.addView(mark,new FrameLayout.LayoutParams(-1,-1));}
+        if(!extra)addPhotoView(avatar);app.space(tile,12);TextView name=app.text(label,17,app.WHITE);name.setTag("profile-name");name.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);tile.addView(name,new LinearLayout.LayoutParams(-1,app.dp(44)));
         TextView subtitle=app.text(detail,13,app.MUTED);subtitle.setGravity(Gravity.CENTER);tile.addView(subtitle,new LinearLayout.LayoutParams(-1,app.dp(20)));
         tile.setOnFocusChangeListener((v,focused)->avatar.animate().scaleX(focused?1.06f:1).scaleY(focused?1.06f:1).setDuration(140).start());return tile;
     }
@@ -63,9 +78,9 @@ final class AccountProfilesUI {
         TextView status=app.text("",14,app.MINT);status.setGravity(Gravity.CENTER);status.setMinHeight(app.dp(44));body.addView(status);
         List<View> actions=new ArrayList<>();
         for(FirebaseAccountSession.Profile profile:app.account.profiles()){
-            String label=profile.label(),initial=label.isEmpty()?"?":label.substring(0,label.offsetByCodePoints(0,1)).toUpperCase(Locale.ROOT);
+            String label=profile.label(),initial=initial(label);
             LinearLayout tile=tile(label,initial,profile.uid.equals(app.account.uid())?"In uso":"",false,false);
-            tile.setContentDescription(profile.label()+", profilo NicoFlix");append(row,tile,actions);
+            tile.setContentDescription(profile.label()+", profilo NicoFlix");profileTiles.put(profile.uid,tile);updateAvatar(tile.findViewWithTag("profile-avatar"),profile);append(row,tile,actions);
             tile.setOnClickListener(v->{
                 if(app.account.busy)return;
                 status.setText("Accesso a "+profile.label()+"…");for(View action:actions)action.setEnabled(false);
@@ -84,5 +99,5 @@ final class AccountProfilesUI {
         body.post(()->{scroll.setFocusable(false);if(!actions.isEmpty())actions.get(0).requestFocus();});
     }
     private void openHome(){if(app.prefs.getString("serverKey","").isEmpty())app.settings();else{app.section="Scopri";app.home();}}
-    void close(){if(dialog!=null){AlertDialog old=dialog;dialog=null;old.dismiss();}}
+    void close(){profileTiles.clear();if(dialog!=null){AlertDialog old=dialog;dialog=null;old.dismiss();}}
 }

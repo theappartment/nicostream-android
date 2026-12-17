@@ -1,11 +1,11 @@
-NicoFlix Android / Android TV 0.13.5 · Chi guarda?
+NicoFlix Android / Android TV 0.13.6 · Profili personali
 
-- Su Android TV, all’avvio compare “Chi guarda?” quando sul dispositivo sono salvati più profili NicoFlix. Con un solo profilo l’accesso è automatico.
-- Selettore del profilo fisso in alto a sinistra nella navigazione TV, con il nome in uso: apre Chi guarda? anche senza passare dalle impostazioni.
-- Scelta a tutto schermo con account rotondi, iniziale e nome/email, più le card Aggiungi account e Ospite nella stessa fila. Primo profilo già a fuoco; navigazione con telecomando.
-- Impostazioni → Account NicoFlix: Cambia profilo e Aggiungi profilo. Accedi una volta con ciascun account da salvare sulla TV.
-- Ogni profilo usa il proprio account e mantiene separati Continua a guardare, canali rapidi e dati personali. I progressi StreamingCommunity si sincronizzano con Mac/iOS usando lo stesso account verificato.
-- Sessioni salvate cifrate nel Keystore Android; nessuna password conservata. Continua senza account mantiene disponibili i profili, mentre Esci dall’account rimuove il profilo attivo dal dispositivo.
-- Migrazione automatica dell’accesso già salvato nelle versioni precedenti.
+- Selettore account tondo e compatto nella barra TV: foto profilo, se disponibile, altrimenti iniziale del nickname. La foto può essere caricata o rimossa dalla sezione Account su iPhone/iPad.
+- La tua lista è ora separata per ogni account e per Ospite; Home e Preferiti cambiano con l’utente scelto. La vecchia lista comune resta conservata per Ospite e non viene assegnata automaticamente a un account. I preferiti Android restano locali al dispositivo; la sincronizzazione cloud attuale riguarda Continua a guardare.
+- La scelta account a tutto schermo e il selettore in alto a sinistra mostrano il vero nickname NicoFlix, letto dal profilo social.
+- Rimossa la sostituzione del nome con l’indirizzo email o con la parte prima della chiocciola. In assenza di nickname disponibile compare Profilo.
+- Recupero in background anche dei nomi degli account già salvati nelle versioni precedenti, senza ritardare la comparsa del selettore o attivare un account diverso.
+- Nickname conservati nella cache cifrata per l’uso offline; i cambi di nome si aggiornano senza perdere il focus del telecomando.
+- Conservate la scelta a tutto schermo, le icone rotonde, Aggiungi account, Ospite e le cache separate dei progressi.
 
-Firma ufficiale invariata, Android 8 o successivo. Verifiche automatiche su sessioni multiple e isolamento degli account; test sull’emulatore Android TV con D-pad e OK. Nessun aggiornamento del VPS o dei client Apple necessario. La prova su TV fisica con account reali resta da eseguire.
+Firma ufficiale invariata, Android 8 o successivo. Test automatici su nickname cloud, migrazione, account attivo, logout e uso offline; 30 verifiche sull’emulatore Android TV con identità sintetiche. Raccolta foto privata Firebase con accesso riservato al proprietario; nessuna modifica al VPS. La prova su TV fisica con account reali resta da eseguire.

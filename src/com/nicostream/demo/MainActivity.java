@@ -230,7 +230,7 @@ public class MainActivity extends Activity {
         menu.addView(nav);
         if(accountUI!=null&&accountUI.profiles.television()){
             LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams profileLayout=new LinearLayout.LayoutParams(dp(140),dp(46));profileLayout.rightMargin=dp(12);header.addView(accountUI.profiles.switcher(),profileLayout);
+            LinearLayout.LayoutParams profileLayout=new LinearLayout.LayoutParams(dp(42),dp(42));profileLayout.rightMargin=dp(12);header.addView(accountUI.profiles.switcher(),profileLayout);
             header.addView(menu,new LinearLayout.LayoutParams(0,-2,1));root.addView(header);
         }else root.addView(menu);
         space(root,8);
@@ -727,9 +727,10 @@ public class MainActivity extends Activity {
         long id=series.optLong("scTitleId");String group=id>0?"sc:"+id:series.optString("addonId").contains("toonitalia")&&!series.optString("seriesKey").isEmpty()?"toon:"+series.optString("seriesKey"):"";
         JSONArray records=PlaybackHistory.continuing(playbackHistory());for(int n=0;n<records.length();n++){JSONObject record=records.optJSONObject(n),source=record==null?null:record.optJSONObject("source");if(source!=null&&!group.isEmpty()&&PlaybackHistory.group(source).equals(group)&&record.optLong("position")>0)return record;}return null;
     }
-    JSONArray favorites(){try{return new JSONArray(prefs.getString("favorites","[]"));}catch(Exception e){return new JSONArray();}}
+    android.content.SharedPreferences favoritesPreferences(){String uid=account==null?null:account.uid();return uid==null?prefs:getSharedPreferences("nicoflix_history_"+AccountLibraryEntry.hash(uid),0);}
+    JSONArray favorites(){try{JSONArray saved=new JSONArray(favoritesPreferences().getString("favorites","[]"));SourceDomains.migrate(saved,providerOrigin());return saved;}catch(Exception e){return new JSONArray();}}
     boolean isFavorite(JSONObject item){if(item.optBoolean("localBrowserSession")&&currentSeries!=null)item=currentSeries;JSONArray saved=favorites();for(int i=0;i<saved.length();i++)if(saved.optJSONObject(i).optString("id").equals(item.optString("id")))return true;return false;}
-    void toggleFavorite(JSONObject item){if(item.optBoolean("personalLive"))return;if(item.optBoolean("localBrowserSession")&&currentSeries!=null)item=currentSeries;JSONArray before=favorites(),after=new JSONArray();boolean found=false;for(int i=0;i<before.length();i++){JSONObject entry=before.optJSONObject(i);if(entry.optString("id").equals(item.optString("id"))){found=true;continue;}after.put(entry);}if(!found)try{after.put(StreamingCommunityCatalog.publicMetadata(item));}catch(Exception ignored){}prefs.edit().putString("favorites",after.toString()).apply();}
+    void toggleFavorite(JSONObject item){if(item.optBoolean("personalLive"))return;if(item.optBoolean("localBrowserSession")&&currentSeries!=null)item=currentSeries;JSONArray before=favorites(),after=new JSONArray();boolean found=false;for(int i=0;i<before.length();i++){JSONObject entry=before.optJSONObject(i);if(entry.optString("id").equals(item.optString("id"))){found=true;continue;}after.put(entry);}if(!found)try{after.put(StreamingCommunityCatalog.publicMetadata(item));}catch(Exception ignored){}favoritesPreferences().edit().putString("favorites",after.toString()).apply();}
     void searchCatalog(){searchCatalog("",null);}
     void searchCatalog(String initial){searchCatalog(initial,null);}
     void searchCatalog(String initial,JSONArray preset){

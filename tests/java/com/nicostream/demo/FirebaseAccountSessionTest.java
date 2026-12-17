@@ -10,8 +10,9 @@ public class FirebaseAccountSessionTest {
  @Test public void libraryTokenIsBoundToCurrentUserAndRefreshesWhenExpired()throws Exception{Remote remote=new Remote();FirebaseAccountSession session=new FirebaseAccountSession(new PersonalLiveChannelsTest.Memory(),remote,"public");session.login("a@example.org","password-secret",false);assertEquals("fresh-id",session.libraryBearer("alice"));try{session.libraryBearer("bob");fail();}catch(Exception expected){}java.lang.reflect.Field expiry=FirebaseAccountSession.class.getDeclaredField("expiresAt");expiry.setAccessible(true);expiry.setLong(session,0);assertEquals("refreshed-id",session.libraryBearer("alice"));session.logout();try{session.libraryBearer("alice");fail();}catch(Exception expected){}}
 
  static class ProfilesRemote implements FirebaseAccountSession.Transport {
-  String selected="alice";boolean wrong;int calls;
+  String selected="alice",prefix="";boolean wrong,profileOffline;int calls;Runnable onProfileRead;
   public JSONObject request(String url,JSONObject body,boolean form,String bearer)throws Exception{calls++;
+   if(url.contains("firestore.googleapis.com")){if(profileOffline)throw new java.io.IOException("offline");if(onProfileRead!=null)onProfileRead.run();String uid=url.substring(url.lastIndexOf('/')+1);assertEquals(uid+"-id",bearer);assertNull(body);return new JSONObject().put("fields",new JSONObject().put("nickname",new JSONObject().put("stringValue",prefix+uid)));}
    if(form){selected=body.getString("refresh_token").startsWith("bob")?"bob":"alice";return new JSONObject().put("id_token",selected+"-id").put("refresh_token",selected+"-rotated").put("user_id",selected);}
    if(url.contains("accounts:lookup"))return new JSONObject().put("users",new JSONArray().put(new JSONObject().put("localId",wrong?"intruder":selected).put("email",selected+"@example.org").put("displayName",selected).put("emailVerified",true)));
    selected=body.getString("email").split("@")[0];return new JSONObject().put("idToken",selected+"-id").put("refreshToken",selected+"-refresh").put("localId",selected);
@@ -20,7 +21,7 @@ public class FirebaseAccountSessionTest {
  @Test public void twoSavedAccountsCanSwitchAfterProcessRestartWithoutPasswords()throws Exception{
   PersonalLiveChannelsTest.Memory store=new PersonalLiveChannelsTest.Memory();ProfilesRemote remote=new ProfilesRemote();FirebaseAccountSession session=new FirebaseAccountSession(store,remote,"public");
   session.login("alice@example.org","secret-A",false);session.login("bob@example.org","secret-B",false);
-  assertEquals(2,session.profiles().size());assertEquals("bob",session.profiles().get(1).label());
+  session.refreshProfileNames();assertEquals(2,session.profiles().size());assertEquals("bob",session.profiles().get(1).label());
   session=new FirebaseAccountSession(store,remote,"public");int before=remote.calls;assertEquals(2,session.profiles().size());assertEquals(before,remote.calls);
   assertEquals("alice",session.select("alice").uid);assertEquals("alice-id",session.libraryBearer("alice"));assertEquals("alice-rotated",store.values.get("account.refresh"));
   try{session.libraryBearer("bob");fail();}catch(Exception expected){}
@@ -37,5 +38,19 @@ public class FirebaseAccountSessionTest {
  @Test public void legacyRefreshMigratesAndWrongIdentityCannotSelectSavedProfile()throws Exception{
   PersonalLiveChannelsTest.Memory store=new PersonalLiveChannelsTest.Memory();store.write("account.refresh","alice-legacy");ProfilesRemote remote=new ProfilesRemote();FirebaseAccountSession session=new FirebaseAccountSession(store,remote,"public");assertEquals("alice",session.restore().uid);assertEquals(1,session.profiles().size());
   String saved=store.read("account.profiles");remote.wrong=true;try{session.select("alice");fail();}catch(Exception expected){}assertEquals(saved,store.read("account.profiles"));try{session.libraryBearer("alice");fail();}catch(Exception expected){}
+ }
+
+ @Test public void actualSocialNicknameReplacesLegacyAuthNameWithoutShowingEmail()throws Exception{
+  PersonalLiveChannelsTest.Memory store=new PersonalLiveChannelsTest.Memory();store.write("account.profiles",new JSONObject().put("alice",new JSONObject().put("email","private@example.org").put("name","Different Auth Name").put("refresh","alice-refresh")).toString());ProfilesRemote remote=new ProfilesRemote();remote.prefix="Nick_";FirebaseAccountSession session=new FirebaseAccountSession(store,remote,"public");
+  assertEquals("Profilo",session.profiles().get(0).label());session.refreshProfileNames();assertEquals("Nick_alice",session.profiles().get(0).label());try{session.bearer();fail();}catch(Exception expected){}
+  remote.profileOffline=true;session.refreshProfileNames();assertEquals("Nick_alice",session.profiles().get(0).label());assertEquals("Nick_alice",new FirebaseAccountSession(store,remote,"public").profiles().get(0).label());
+ }
+ @Test public void backgroundNamesKeepActiveAccountAndUpdateRenamedNicknames()throws Exception{
+  PersonalLiveChannelsTest.Memory store=new PersonalLiveChannelsTest.Memory();ProfilesRemote remote=new ProfilesRemote();FirebaseAccountSession session=new FirebaseAccountSession(store,remote,"public");session.login("alice@example.org","a",false);session.login("bob@example.org","b",false);remote.prefix="User_";session.refreshProfileNames();assertEquals("bob-id",session.libraryBearer("bob"));assertEquals("User_alice",session.profiles().get(0).label());assertEquals("User_bob",session.profiles().get(1).label());
+  remote.prefix="New_";session.refreshProfileNames();assertEquals("New_alice",session.profiles().get(0).label());assertEquals("bob-id",session.bearer());
+ }
+ @Test public void nicknameFetchCannotRecreateRemovedAccountOrExposeEmail()throws Exception{
+  PersonalLiveChannelsTest.Memory store=new PersonalLiveChannelsTest.Memory();ProfilesRemote remote=new ProfilesRemote();FirebaseAccountSession session=new FirebaseAccountSession(store,remote,"public");session.login("alice@example.org","a",false);remote.onProfileRead=()->{try{session.logout();}catch(Exception e){throw new RuntimeException(e);}};session.refreshProfileNames();assertTrue(session.profiles().isEmpty());assertTrue(store.values.isEmpty());
+  assertEquals("",FirebaseAccountSession.nickname("private@example.org"));assertEquals("",FirebaseAccountSession.nickname("bad\nname"));assertEquals("MasterNico",FirebaseAccountSession.nickname(" MasterNico "));
  }
 }
